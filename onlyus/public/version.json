@@ -1,7 +1,7 @@
 {
-  "version": "2.1.0",
-  "versionCode": 15,
-  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/releases/download/v2.1.0-clean/ONLYUS-v2.1.0.apk",
-  "notes": "v2.1.0 Public Edition: Open registration for any couple, instant dynamic 6-digit couple pairing, real-time sync, and fresh privacy-first couple space.",
+  "version": "2.2.0",
+  "versionCode": 16,
+  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/releases/download/v2.2.0/ONLYUS-v2.2.0.apk",
+  "notes": "v2.2.0: Google OAuth one-tap sign-in, premium 3D glassmorphic cards, kinetic scrolling, and refined navigation.",
   "mandatory": false
 }
