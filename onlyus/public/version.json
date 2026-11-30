@@ -1,7 +1,7 @@
 {
-  "version": "2.2.0",
-  "versionCode": 16,
-  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/releases/download/v2.2.0/ONLYUS-v2.2.0.apk",
-  "notes": "v2.2.0: Google OAuth one-tap sign-in, premium 3D glassmorphic cards, kinetic scrolling, and refined navigation.",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/raw/main/ONLYUS-v1.0.0.apk",
+  "notes": "ONLYUS v1.0.0: Public couple release with Google OAuth, 3D glassmorphic cards, Daily Love Spark widget, and private messaging.",
   "mandatory": false
 }
