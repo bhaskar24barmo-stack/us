@@ -128,8 +128,9 @@ export const useAuth = create<AuthState>((set) => ({
 
   async signInWithGoogle() {
     if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
-    const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
-    const { error } = await supabase.auth.signInWithOAuth({
+    const isNative = typeof window !== 'undefined' && (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })?.Capacitor?.isNativePlatform?.();
+    const redirectTo = isNative ? 'com.onlyus.app://login-callback' : (typeof window !== 'undefined' ? `${window.location.origin}/` : undefined);
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
@@ -137,6 +138,9 @@ export const useAuth = create<AuthState>((set) => ({
       },
     });
     if (error) return { ok: false, error: error.message };
+    if (data?.url && typeof window !== 'undefined') {
+      window.location.href = data.url;
+    }
     return { ok: true };
   },
 

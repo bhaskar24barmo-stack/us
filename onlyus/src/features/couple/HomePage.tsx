@@ -18,6 +18,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
+import AvatarStudioModal from '@/components/AvatarStudioModal';
 import HeartbeatTouchModal from '@/components/HeartbeatTouchModal';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
 import LoveWidget from '@/components/LoveWidget';
@@ -59,6 +60,7 @@ export default function HomePage() {
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
   const [pingSent, setPingSent] = useState(false);
   const [touchModalOpen, setTouchModalOpen] = useState(false);
+  const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
   const [partnerCare, setPartnerCare] = useState<{ battery: number | null; charging: boolean; online: boolean }>({
     battery: null,
     charging: false,
@@ -226,13 +228,20 @@ export default function HomePage() {
       {/* Couple Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex -space-x-3">
+          <div 
+            onClick={() => setAvatarStudioOpen(true)}
+            className="flex -space-x-3 cursor-pointer group"
+            title="Design Custom Avatar Character"
+          >
             <AvatarBubble profile={me} size="md" />
             <AvatarBubble profile={partner} size="md" showOnline />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight bg-love-gradient bg-clip-text text-transparent">
+          <div onClick={() => setAvatarStudioOpen(true)} className="cursor-pointer">
+            <h1 className="text-xl font-bold tracking-tight bg-love-gradient bg-clip-text text-transparent flex items-center gap-1.5">
               {t('app.name')}
+              <span className="text-[10px] font-semibold text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-400/20">
+                Studio ✨
+              </span>
             </h1>
             <p className="text-xs text-white/60">
               {me.display_name} &amp; {partner.display_name}
@@ -586,6 +595,9 @@ export default function HomePage() {
 
       {/* Heartbeat Touch Modal */}
       <HeartbeatTouchModal open={touchModalOpen} onClose={() => setTouchModalOpen(false)} />
+
+      {/* Snap-style Custom Avatar Studio */}
+      <AvatarStudioModal open={avatarStudioOpen} onClose={() => setAvatarStudioOpen(false)} />
 
       {/* Floating Love Storm Burst */}
       <LoveStormOverlay burstKey={missingBurstKey} />

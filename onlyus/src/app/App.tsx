@@ -1,3 +1,4 @@
+import { App as CapApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -123,6 +124,26 @@ export default function App() {
     useAuth.getState().init();
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
+
+    // Listen for deep link OAuth returns into the native app
+    void CapApp.addListener('appUrlOpen', async (data) => {
+      if (data.url && data.url.includes('com.onlyus.app')) {
+        // Exchange code or fragment with Supabase
+        const urlObj = new URL(data.url);
+        if (urlObj.hash) {
+          const params = new URLSearchParams(urlObj.hash.substring(1));
+          const accessToken = params.get('access_token');
+          const refreshToken = params.get('refresh_token');
+          if (accessToken && refreshToken && supabase) {
+            await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+          }
+        }
+      }
+    });
+
     initNotificationActionListeners((route) => {
       if (window.location.pathname !== route) {
         window.location.assign(route);
