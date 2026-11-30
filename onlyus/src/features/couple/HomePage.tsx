@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
 import HeartbeatTouchModal from '@/components/HeartbeatTouchModal';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
+import LoveWidget from '@/components/LoveWidget';
 import WhatsNewSheet from '@/components/WhatsNewSheet';
 import TiltCard from '@/components/TiltCard';
 import { Button } from '@/design-system/Button';
@@ -474,6 +475,9 @@ export default function HomePage() {
           })}
         </div>
       </div>
+
+      {/* Love Spark Card */}
+      <LoveWidget />
 
       {/* Today's Question (Locked until answered) */}
       <div className="glass rounded-3xl p-4 space-y-3 border border-white/10">
