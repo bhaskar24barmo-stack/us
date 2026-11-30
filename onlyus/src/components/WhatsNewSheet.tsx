@@ -59,16 +59,20 @@ interface WhatsNewSheetProps {
 }
 
 export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (forceOpen) return true;
+    try {
+      return !localStorage.getItem(SEEN_V2_KEY);
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     if (forceOpen) {
-      setIsOpen(true);
-      return;
-    }
-    const seen = localStorage.getItem(SEEN_V2_KEY);
-    if (!seen) {
-      setIsOpen(true);
+      const timer = setTimeout(() => setIsOpen(true), 0);
+      return () => clearTimeout(timer);
     }
   }, [forceOpen]);
 
