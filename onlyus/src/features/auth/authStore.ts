@@ -11,6 +11,7 @@ interface AuthState {
   init: () => () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; error?: string }>;
+  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   signInWithOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
   verifyOtp: (email: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
@@ -122,6 +123,20 @@ export const useAuth = create<AuthState>((set) => ({
       set({ session: data.session, user: data.session.user, ready: true });
       syncAppStoreUser(data.session);
     }
+    return { ok: true };
+  },
+
+  async signInWithGoogle() {
+    if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+    const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) return { ok: false, error: error.message };
     return { ok: true };
   },
 
