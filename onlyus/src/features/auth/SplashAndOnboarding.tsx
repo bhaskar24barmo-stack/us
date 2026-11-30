@@ -1,19 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Eye, EyeOff, Heart, KeyRound, Mail, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Copy, Eye, EyeOff, Heart, KeyRound, Mail, Share2, Sparkles, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import FloatingHearts from '@/components/FloatingHearts';
 import { useAuth } from '@/features/auth/authStore';
 import { useAppStore } from '@/stores/useAppStore';
-import type { UserRole } from '@/types/models';
 
-type Stage = 'splash' | 'welcome' | 'login' | 'setup' | 'permissions';
+type Stage = 'splash' | 'welcome' | 'login' | 'setup' | 'pair' | 'permissions';
 
 const ACCENT_COLORS = ['#ff4d8d', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e'];
-
-const PARTNER_EMAILS: Record<UserRole, string> = {
-  me: 'gnbhaskar636@gmail.com',
-  partner: 'mamathakp9481@gmail.com',
-};
 
 export default function SplashAndOnboarding() {
   const {
@@ -27,16 +21,23 @@ export default function SplashAndOnboarding() {
     completeOnboarding,
   } = useAppStore();
 
-  const { signIn, signInWithOtp, verifyOtp } = useAuth();
+  const { signIn, signUp, signInWithOtp, verifyOtp } = useAuth();
 
   const [stage, setStage] = useState<Stage>(() => {
     if (currentUserRole && !onboarded) return 'setup';
     return 'splash';
   });
 
-  const [selectedRole, setSelectedRole] = useState<UserRole>(currentUserRole ?? 'me');
-  const [authMode, setAuthMode] = useState<'password' | 'otp'>('password');
-  const [emailInput, setEmailInput] = useState(PARTNER_EMAILS.me);
+  const [authTab, setAuthTab] = useState<'signin' | 'signup' | 'otp'>('signin');
+  const [nameInput, setNameInput] = useState(
+    profiles.me.display_name === 'Bhaskar' || profiles.me.display_name === 'You' ? '' : profiles.me.display_name
+  );
+  const [partnerNameInput, setPartnerNameInput] = useState(
+    profiles.partner.display_name === 'Purvika' || profiles.partner.display_name === 'Partner'
+      ? ''
+      : profiles.partner.display_name
+  );
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpToken, setOtpToken] = useState('');
@@ -45,19 +46,16 @@ export default function SplashAndOnboarding() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
 
-  const [nameInput, setNameInput] = useState(profiles[selectedRole].display_name);
-  const [partnerNameInput, setPartnerNameInput] = useState(
-    profiles[selectedRole === 'me' ? 'partner' : 'me'].display_name
-  );
-  const [bioInput, setBioInput] = useState(profiles[selectedRole].bio);
-  const [emojiInput, setEmojiInput] = useState(profiles[selectedRole].avatar_emoji);
-  const [accentInput, setAccentInput] = useState(profiles[selectedRole].accent_color || '#ff4d8d');
+  const [bioInput, setBioInput] = useState(profiles.me.bio);
+  const [emojiInput, setEmojiInput] = useState(profiles.me.avatar_emoji || '💖');
+  const [accentInput, setAccentInput] = useState(profiles.me.accent_color || '#ff4d8d');
   const [anniversaryInput, setAnniversaryInput] = useState(
     useAppStore.getState().world.anniversaryDate || new Date().toISOString().slice(0, 10)
   );
   const [timezoneInput] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [permNotif, setPermNotif] = useState<'idle' | 'granted' | 'denied'>('idle');
-  const [codeInput] = useState(pairCode);
+  const [partnerCodeInput, setPartnerCodeInput] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     if (stage !== 'splash') return;
@@ -65,40 +63,33 @@ export default function SplashAndOnboarding() {
     return () => clearTimeout(t);
   }, [stage]);
 
-  function handleSelectRolePill(role: UserRole) {
-    setSelectedRole(role);
-    setEmailInput(PARTNER_EMAILS[role]);
-    setAuthError(null);
-    setAuthSuccess(null);
-    setOtpSent(false);
-    setOtpToken('');
-  }
-
-  function handleSelectProfile(role: UserRole) {
-    const other: UserRole = role === 'me' ? 'partner' : 'me';
-    setSelectedRole(role);
-    setNameInput(profiles[role].display_name);
-    setPartnerNameInput(profiles[other].display_name);
-    setBioInput(profiles[role].bio);
-    setEmojiInput(profiles[role].avatar_emoji);
-    signInAsRole(role);
-    setStage('setup');
-  }
-
   async function handlePasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
     setAuthBusy(true);
     setAuthError(null);
     setAuthSuccess(null);
 
-    const err = await signIn(emailInput, passwordInput);
-    setAuthBusy(false);
-
-    if (err) {
-      setAuthError(err);
+    if (authTab === 'signup') {
+      const res = await signUp(emailInput, passwordInput, nameInput.trim() || undefined);
+      setAuthBusy(false);
+      if (!res.ok) {
+        setAuthError(res.error ?? 'Could not create account.');
+      } else {
+        signInAsRole('me');
+        if (nameInput.trim()) {
+          updateProfile('me', { display_name: nameInput.trim() });
+        }
+        setStage('setup');
+      }
     } else {
-      const role: UserRole = emailInput.toLowerCase().includes('gnbhaskar') ? 'me' : 'partner';
-      handleSelectProfile(role);
+      const err = await signIn(emailInput, passwordInput);
+      setAuthBusy(false);
+      if (err) {
+        setAuthError(err);
+      } else {
+        signInAsRole('me');
+        setStage('setup');
+      }
     }
   }
 
@@ -129,28 +120,66 @@ export default function SplashAndOnboarding() {
     if (!res.ok) {
       setAuthError(res.error ?? 'Invalid or expired code.');
     } else {
-      const role: UserRole = emailInput.toLowerCase().includes('gnbhaskar') ? 'me' : 'partner';
-      handleSelectProfile(role);
+      signInAsRole('me');
+      setStage('setup');
     }
+  }
+
+  function handleDemoEnter() {
+    signInAsRole('me');
+    setStage('setup');
   }
 
   function handleFinishSetup(e: React.FormEvent) {
     e.preventDefault();
-    const other: UserRole = selectedRole === 'me' ? 'partner' : 'me';
-    updateProfile(selectedRole, {
-      display_name: nameInput.trim() || profiles[selectedRole].display_name,
-      bio: bioInput.trim() || profiles[selectedRole].bio,
-      avatar_emoji: emojiInput || profiles[selectedRole].avatar_emoji,
+    updateProfile('me', {
+      display_name: nameInput.trim() || 'You',
+      bio: bioInput.trim() || 'In love with my favorite person ✨',
+      avatar_emoji: emojiInput || '💖',
       accent_color: accentInput,
     });
     if (partnerNameInput.trim()) {
-      updateProfile(other, { display_name: partnerNameInput.trim() });
+      updateProfile('partner', { display_name: partnerNameInput.trim() });
     }
     if (anniversaryInput) {
       useAppStore.getState().updateWorld({ anniversaryDate: anniversaryInput });
     }
-    if (codeInput.trim()) {
-      setPairCode(codeInput.trim());
+    setStage('pair');
+  }
+
+  async function handleCopyPairCode() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(pairCode);
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 2000);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSharePairCode() {
+    const text = `Join my private couple space on ONLYUS! 💕 Enter my Pair Code: ${pairCode}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Join me on ONLYUS',
+          text,
+          url: window.location.origin,
+        });
+        return;
+      } catch {
+        // Fallback to copy
+      }
+    }
+    void handleCopyPairCode();
+  }
+
+  function handleConnectPartnerCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (partnerCodeInput.trim()) {
+      setPairCode(partnerCodeInput.trim());
     }
     setStage('permissions');
   }
@@ -233,66 +262,66 @@ export default function SplashAndOnboarding() {
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-bold">Sign In</h2>
-                <p className="text-xs text-white/60">Choose your profile to enter ONLYUS</p>
+                <h2 className="text-2xl font-bold">
+                  {authTab === 'signup' ? 'Create Space' : 'Welcome Back'}
+                </h2>
+                <p className="text-xs text-white/60">
+                  {authTab === 'signup'
+                    ? 'Start your private couple world'
+                    : 'Sign in to connect with your partner'}
+                </p>
               </div>
-              <span className="text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                2 Members
+              <span className="text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30">
+                Public Edition
               </span>
             </div>
 
-            {/* Profile Selection Pills */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {(['me', 'partner'] as UserRole[]).map((role) => {
-                const p = profiles[role];
-                const isSelected = selectedRole === role;
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => handleSelectRolePill(role)}
-                    className={`rounded-2xl p-3 flex items-center gap-2.5 text-left transition-all border ${
-                      isSelected
-                        ? 'bg-white/15 border-rose-glow shadow-glow-pink'
-                        : 'glass border-white/10 hover:border-white/20'
-                    }`}
-                  >
-                    <div
-                      className="h-10 w-10 rounded-xl flex items-center justify-center text-xl shrink-0"
-                      style={{ background: `linear-gradient(135deg, ${p.accent_color}, #8b5cf6)` }}
-                    >
-                      {p.avatar_emoji}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm truncate">{p.display_name}</div>
-                      <div className="text-[10px] text-white/60 truncate">
-                        {role === 'me' ? 'Bhaskar' : 'Purvika'}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Auth Mode Tabs */}
-            <div className="grid grid-cols-2 p-1 rounded-2xl bg-white/5 border border-white/10 text-xs font-medium">
+            <div className="grid grid-cols-3 p-1 rounded-2xl bg-white/5 border border-white/10 text-xs font-medium">
               <button
                 type="button"
-                onClick={() => { setAuthMode('password'); setAuthError(null); }}
-                className={`py-2 rounded-xl flex items-center justify-center gap-1.5 transition-colors ${
-                  authMode === 'password' ? 'bg-love-gradient text-white font-semibold' : 'text-white/60 hover:text-white'
+                onClick={() => {
+                  setAuthTab('signin');
+                  setAuthError(null);
+                  setAuthSuccess(null);
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 transition-colors ${
+                  authTab === 'signin'
+                    ? 'bg-love-gradient text-white font-semibold shadow-glow-pink'
+                    : 'text-white/60 hover:text-white'
                 }`}
               >
-                <KeyRound className="h-3.5 w-3.5" /> Password
+                <KeyRound className="h-3 w-3" /> Sign In
               </button>
               <button
                 type="button"
-                onClick={() => { setAuthMode('otp'); setAuthError(null); }}
-                className={`py-2 rounded-xl flex items-center justify-center gap-1.5 transition-colors ${
-                  authMode === 'otp' ? 'bg-love-gradient text-white font-semibold' : 'text-white/60 hover:text-white'
+                onClick={() => {
+                  setAuthTab('signup');
+                  setAuthError(null);
+                  setAuthSuccess(null);
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 transition-colors ${
+                  authTab === 'signup'
+                    ? 'bg-love-gradient text-white font-semibold shadow-glow-pink'
+                    : 'text-white/60 hover:text-white'
                 }`}
               >
-                <Mail className="h-3.5 w-3.5" /> Email Code
+                <UserPlus className="h-3 w-3" /> Register
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('otp');
+                  setAuthError(null);
+                  setAuthSuccess(null);
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 transition-colors ${
+                  authTab === 'otp'
+                    ? 'bg-love-gradient text-white font-semibold shadow-glow-pink'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                <Mail className="h-3 w-3" /> Code
               </button>
             </div>
 
@@ -308,38 +337,45 @@ export default function SplashAndOnboarding() {
               </div>
             )}
 
-            {/* Password Auth Form */}
-            {authMode === 'password' && (
+            {/* Password Auth Form (Sign In / Register) */}
+            {(authTab === 'signin' || authTab === 'signup') && (
               <form onSubmit={handlePasswordSubmit} className="space-y-3">
+                {authTab === 'signup' && (
+                  <div>
+                    <label className="block text-[11px] text-white/60 mb-1">Your Name</label>
+                    <input
+                      type="text"
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      placeholder="e.g. Alex"
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-rose-glow"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-[11px] text-white/60 mb-1">Email</label>
                   <input
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
                     required
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-rose-glow"
                   />
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] text-white/60">Password</label>
-                    <button
-                      type="button"
-                      onClick={() => setPasswordInput('OnlyUs@2026!')}
-                      className="text-[10px] text-rose-glow hover:underline"
-                    >
-                      Use Default Password
-                    </button>
-                  </div>
+                  <label className="block text-[11px] text-white/60 mb-1">Password</label>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
-                      placeholder="Enter password"
+                      placeholder="Minimum 6 characters"
                       required
+                      minLength={6}
                       className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-rose-glow"
                     />
                     <button
@@ -359,13 +395,17 @@ export default function SplashAndOnboarding() {
                   disabled={authBusy}
                   className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink flex items-center justify-center gap-2 mt-4 disabled:opacity-50"
                 >
-                  {authBusy ? 'Signing in…' : `Sign in as ${profiles[selectedRole].display_name}`}
+                  {authBusy
+                    ? 'Connecting…'
+                    : authTab === 'signup'
+                    ? 'Create Couple Account'
+                    : 'Sign In to ONLYUS'}
                 </motion.button>
               </form>
             )}
 
             {/* Email OTP Auth Form */}
-            {authMode === 'otp' && (
+            {authTab === 'otp' && (
               <div className="space-y-3">
                 <div>
                   <label className="block text-[11px] text-white/60 mb-1">Email</label>
@@ -373,6 +413,7 @@ export default function SplashAndOnboarding() {
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
                     required
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-rose-glow"
                   />
@@ -425,6 +466,17 @@ export default function SplashAndOnboarding() {
                 )}
               </div>
             )}
+
+            {/* Quick Guest / Demo Preview */}
+            <div className="pt-2 text-center border-t border-white/10">
+              <button
+                type="button"
+                onClick={handleDemoEnter}
+                className="text-xs text-rose-glow/90 hover:text-rose-glow flex items-center justify-center gap-1.5 mx-auto py-1"
+              >
+                <Sparkles className="h-3 w-3" /> Explore App in Demo Mode
+              </button>
+            </div>
           </motion.div>
         )}
 
@@ -445,7 +497,7 @@ export default function SplashAndOnboarding() {
             <div>
               <label className="block text-xs text-white/60 mb-1.5">Avatar Icon</label>
               <div className="flex gap-2 flex-wrap">
-                {['🖤', '🌙', '💖', '✨', '🦋', '🌹', '🧸', '🔥'].map((em) => (
+                {['💖', '🌸', '✨', '🖤', '🌙', '🦋', '🌹', '🧸'].map((em) => (
                   <button
                     type="button"
                     key={em}
@@ -461,22 +513,25 @@ export default function SplashAndOnboarding() {
             </div>
 
             <div>
-              <label className="block text-xs text-white/60 mb-1.5">Your Display Name</label>
+              <label className="block text-xs text-white/60 mb-1.5">Your Name</label>
               <input
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
+                placeholder="e.g. Alex"
                 maxLength={24}
+                required
                 className="w-full px-4 py-3 rounded-2xl glass text-white focus:outline-none focus:border-rose-glow text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs text-white/60 mb-1.5">Partner Display Name</label>
+              <label className="block text-xs text-white/60 mb-1.5">Partner's Nickname (Optional)</label>
               <input
                 type="text"
                 value={partnerNameInput}
                 onChange={(e) => setPartnerNameInput(e.target.value)}
+                placeholder="e.g. Jordan / My Love"
                 maxLength={24}
                 className="w-full px-4 py-3 rounded-2xl glass text-white focus:outline-none focus:border-rose-glow text-sm"
               />
@@ -530,11 +585,91 @@ export default function SplashAndOnboarding() {
             <motion.button
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink"
+              className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink flex items-center justify-center gap-2"
             >
-              Continue →
+              Continue to Couple Pairing <ArrowRight className="h-4 w-4" />
             </motion.button>
           </motion.form>
+        )}
+
+        {stage === 'pair' && (
+          <motion.div
+            key="pair"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="relative z-10 w-full max-w-md glass rounded-[32px] p-7 shadow-glass space-y-5"
+          >
+            <div>
+              <h2 className="text-2xl font-bold bg-love-gradient bg-clip-text text-transparent">
+                Connect with Your Partner
+              </h2>
+              <p className="text-xs text-white/60 mt-1">
+                ONLYUS creates a private encrypted sanctuary strictly between two people.
+              </p>
+            </div>
+
+            {/* My Invite Code Card */}
+            <div className="glass rounded-2xl p-4 border border-rose-glow/30 space-y-3 bg-white/5">
+              <div className="text-[11px] text-white/60 uppercase font-semibold tracking-wider">
+                Your Couple Pair Code
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-mono text-xl font-bold text-white tracking-wider">
+                  {pairCode}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyPairCode}
+                    className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 text-xs"
+                  >
+                    {copiedCode ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                    {copiedCode ? 'Copied' : 'Copy'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSharePairCode}
+                    className="p-2.5 rounded-xl bg-love-gradient text-white flex items-center gap-1.5 text-xs font-medium shadow-glow-pink"
+                  >
+                    <Share2 className="h-4 w-4" /> Share
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-white/50">
+                Share this 6-digit code with your partner. Once they enter it, your private space is synced.
+              </p>
+            </div>
+
+            {/* Enter Partner's Code Form */}
+            <form onSubmit={handleConnectPartnerCode} className="space-y-3">
+              <label className="block text-xs text-white/70">Already have your partner's code?</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="e.g. ONLYUS-849210"
+                  value={partnerCodeInput}
+                  onChange={(e) => setPartnerCodeInput(e.target.value.toUpperCase())}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm font-mono tracking-wider text-white uppercase focus:outline-none focus:border-rose-glow"
+                />
+                <button
+                  type="submit"
+                  disabled={!partnerCodeInput.trim()}
+                  className="px-5 py-2.5 rounded-xl bg-love-gradient text-white font-semibold text-xs shadow-glow-pink disabled:opacity-40"
+                >
+                  Pair
+                </button>
+              </div>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => setStage('permissions')}
+              className="w-full text-center text-xs text-white/50 hover:text-white pt-2 block"
+            >
+              I will connect later → Continue
+            </button>
+          </motion.div>
         )}
 
         {stage === 'permissions' && (

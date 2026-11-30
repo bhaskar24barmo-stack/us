@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/stores/useAppStore';
-import type { UserRole } from '@/types/models';
 
 interface AuthState {
   session: Session | null;
@@ -11,6 +10,7 @@ interface AuthState {
   recovering: boolean;
   init: () => () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; error?: string }>;
   signInWithOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
   verifyOtp: (email: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
@@ -28,11 +28,23 @@ function backoff() {
 }
 
 function syncAppStoreUser(session: Session | null) {
-  if (session?.user?.email) {
-    const email = session.user.email.toLowerCase();
-    const role: UserRole = email.includes('gnbhaskar') ? 'me' : 'partner';
-    useAppStore.getState().signInAsRole(role);
-    useAppStore.getState().completeOnboarding();
+  if (session?.user) {
+    const user = session.user;
+    const store = useAppStore.getState();
+    const existingName = store.profiles.me.display_name;
+    const metaName =
+      (user.user_metadata?.display_name as string) ||
+      (user.user_metadata?.name as string) ||
+      (user.email ? user.email.split('@')[0] : 'You');
+    const resolvedName =
+      existingName && existingName !== 'Bhaskar' && existingName !== 'You' ? existingName : metaName;
+
+    store.signInAsRole('me');
+    store.updateProfile('me', {
+      id: user.id,
+      display_name: resolvedName,
+    });
+    store.completeOnboarding();
   }
 }
 
@@ -91,6 +103,26 @@ export const useAuth = create<AuthState>((set) => ({
       syncAppStoreUser(data.session);
     }
     return null;
+  },
+
+  async signUp(email, password, displayName) {
+    if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+    const cleanEmail = email.trim().toLowerCase();
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          display_name: displayName?.trim() || cleanEmail.split('@')[0],
+        },
+      },
+    });
+    if (error) return { ok: false, error: error.message };
+    if (data.session) {
+      set({ session: data.session, user: data.session.user, ready: true });
+      syncAppStoreUser(data.session);
+    }
+    return { ok: true };
   },
 
   async signInWithOtp(email) {

@@ -1,15 +1,40 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarHeart, CheckSquare, BookHeart, Sparkles, Heart, Clock, Calendar, StickyNote } from 'lucide-react';
+import { CalendarHeart, CheckSquare, BookHeart, Sparkles, Heart, Clock, Calendar, StickyNote, Share2, Copy, Check } from 'lucide-react';
 import { Card } from '@/design-system/Card';
 import { useAppStore } from '@/stores/useAppStore';
 import { COPY } from '@/copy';
 
 export default function UsHubPage() {
   const navigate = useNavigate();
-  const { world, profiles, currentUserRole } = useAppStore();
+  const { world, profiles, currentUserRole, pairCode, setPairCode } = useAppStore();
+  const [copied, setCopied] = useState(false);
+  const [pairingModalOpen, setPairingModalOpen] = useState(false);
+  const [codeToJoin, setCodeToJoin] = useState('');
   const role = currentUserRole ?? 'me';
   const partnerRole = role === 'me' ? 'partner' : 'me';
   const partner = profiles[partnerRole];
+
+  async function handleShareCode() {
+    const text = `Connect with me on ONLYUS! 💕 Enter my Pair Code: ${pairCode}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'ONLYUS Couple Space',
+          text,
+          url: window.location.origin,
+        });
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      await navigator.clipboard.writeText(pairCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }
 
   const countdowns = (() => {
     try {
@@ -68,6 +93,85 @@ export default function UsHubPage() {
         <p className="text-xs text-white/70 italic">
           "{world.dailyRomanticMessage || 'Every moment with you is my favorite memory.'}"
         </p>
+      </Card>
+
+      {/* Couple Pairing Card */}
+      <Card className="space-y-3 border-rose-glow/30 bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+            <Heart className="h-3.5 w-3.5 text-rose-glow fill-rose-glow" /> Private Couple Code
+          </span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
+            Active Space
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-base font-bold text-white tracking-wider">
+            {pairCode}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  await navigator.clipboard.writeText(pairCode);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white flex items-center gap-1 text-xs"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={handleShareCode}
+              className="px-3 py-1.5 rounded-xl bg-love-gradient text-white flex items-center gap-1.5 text-xs font-medium shadow-glow-pink"
+            >
+              <Share2 className="h-3.5 w-3.5" /> Share
+            </button>
+            <button
+              type="button"
+              onClick={() => setPairingModalOpen(!pairingModalOpen)}
+              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white/80 text-xs font-medium"
+            >
+              {pairingModalOpen ? 'Close' : 'Link Partner'}
+            </button>
+          </div>
+        </div>
+
+        {pairingModalOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (codeToJoin.trim()) {
+                setPairCode(codeToJoin.trim());
+                setPairingModalOpen(false);
+                setCodeToJoin('');
+              }
+            }}
+            className="pt-2 border-t border-white/10 space-y-2"
+          >
+            <div className="text-[11px] text-white/60">Enter partner's pair code to link:</div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="ONLYUS-XXXXXX"
+                value={codeToJoin}
+                onChange={(e) => setCodeToJoin(e.target.value.toUpperCase())}
+                className="flex-1 px-3 py-1.5 rounded-xl bg-white/5 border border-white/15 text-xs font-mono uppercase text-white focus:outline-none focus:border-rose-glow"
+              />
+              <button
+                type="submit"
+                disabled={!codeToJoin.trim()}
+                className="px-3 py-1.5 rounded-xl bg-love-gradient text-white text-xs font-semibold shadow-glow-pink disabled:opacity-40"
+              >
+                Connect
+              </button>
+            </div>
+          </form>
+        )}
       </Card>
 
       {/* Hub Navigation Grid */}

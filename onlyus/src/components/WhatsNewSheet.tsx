@@ -16,10 +16,16 @@ const SEEN_V2_KEY = 'onlyus.whats_new_v2_seen';
 
 const V2_HIGHLIGHTS = [
   {
+    icon: Heart,
+    title: 'Public Couple Space & Instant Pairing',
+    desc: 'Any couple can now join and connect instantly with a private 6-digit Pair Code or 1-tap invite link.',
+    color: 'text-pink-400 bg-pink-500/20',
+  },
+  {
     icon: Palette,
     title: 'Handcrafted Design & Warm Cream Mode',
     desc: 'Switch between Midnight Rose Dark and cozy Warm Cream appearance modes with buttery-smooth animations.',
-    color: 'text-pink-400 bg-pink-500/20',
+    color: 'text-rose-400 bg-rose-500/20',
   },
   {
     icon: Calendar,
@@ -77,7 +83,7 @@ export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps
   };
 
   return (
-    <Sheet open={isOpen} onClose={handleDismiss} title="Welcome to ONLYUS v2 💖">
+    <Sheet open={isOpen} onClose={handleDismiss} title="Welcome to ONLYUS v2.1 💖">
       <div className="space-y-4 pt-1 max-h-[70vh] overflow-y-auto no-scrollbar">
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-soft text-xs font-semibold">

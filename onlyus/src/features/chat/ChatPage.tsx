@@ -98,6 +98,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const {
     currentUserRole,
     pairCode,
+    conversationId,
     profiles,
     messages,
     partnerTyping,
@@ -129,6 +130,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const partnerRole = role === 'me' ? 'partner' : 'me';
   const me = profiles[role];
   const partner = profiles[partnerRole];
+  const activeConversationId = conversationId || (pairCode ? `conv-${pairCode.toLowerCase()}` : CONVERSATION_ID);
 
   const streakCount = Math.max(1, world?.streakDays || 1);
   const [streakToast, setStreakToast] = useState(false);
@@ -288,7 +290,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       void (async () => {
         try {
           const res = await uploadPrivateMedia({
-            conversationId: CONVERSATION_ID,
+            conversationId: activeConversationId,
             ownerId: me.id,
             file: attach.file,
           });
@@ -297,7 +299,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
           await enqueueOutbox({
             client_id: clientId,
-            conversation_id: CONVERSATION_ID,
+            conversation_id: activeConversationId,
             sender_id: me.id,
             kind: attach.type,
             body: trimmed || null,
@@ -347,7 +349,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     });
     void enqueueOutbox({
       client_id: clientId,
-      conversation_id: CONVERSATION_ID,
+      conversation_id: activeConversationId,
       sender_id: me.id,
       kind,
       body: trimmed,
@@ -1334,14 +1336,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 void (async () => {
                   try {
                     const res = await uploadPrivateMedia({
-                      conversationId: CONVERSATION_ID,
+                      conversationId: activeConversationId,
                       ownerId: me.id,
                       file: blob,
                     });
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
                     await enqueueOutbox({
                       client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${Date.now()}`,
-                      conversation_id: CONVERSATION_ID,
+                      conversation_id: activeConversationId,
                       sender_id: me.id,
                       kind: 'voice',
                       body: null,

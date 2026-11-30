@@ -96,7 +96,7 @@ function AppRoutes({ onOpenNotifications }: { onOpenNotifications: () => void })
 }
 
 export default function App() {
-  const { currentUserRole, onboarded, pairCode, settings } = useAppStore();
+  const { currentUserRole, onboarded, pairCode, conversationId, settings } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
@@ -134,16 +134,17 @@ export default function App() {
     if (!currentUserRole || !onboarded || !supabase) return;
     const myId = useAppStore.getState().profiles[currentUserRole].id;
     const partner = useAppStore.getState().profiles[currentUserRole === 'me' ? 'partner' : 'me'];
+    const activeConvId = conversationId || (pairCode ? `conv-${pairCode.toLowerCase()}` : CONVERSATION_ID);
 
     const ch = supabase
-      .channel(`app-messages-${CONVERSATION_ID}`)
+      .channel(`app-messages-${activeConvId}`)
       .on(
         'postgres_changes',
         {
           event: 'INSERT',
           schema: 'public',
           table: 'messages',
-          filter: `conversation_id=eq.${CONVERSATION_ID}`,
+          filter: `conversation_id=eq.${activeConvId}`,
         },
         (payload) => {
           const row = payload.new as Record<string, unknown>;
@@ -177,7 +178,7 @@ export default function App() {
     return () => {
       void ch.unsubscribe();
     };
-  }, [currentUserRole, onboarded]);
+  }, [currentUserRole, onboarded, pairCode, conversationId]);
 
   useEffect(() => {
     if (!currentUserRole || !onboarded) return;

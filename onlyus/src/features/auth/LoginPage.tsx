@@ -1,20 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, Sparkles, UserPlus } from 'lucide-react';
 import { useAuth } from './authStore';
 import { AuthShell, btnCls, inputCls } from './AuthShell';
-import type { UserRole } from '@/types/models';
-
-const PARTNERS = [
-  { role: 'me' as UserRole, name: 'Bhaskar', email: 'gnbhaskar636@gmail.com', emoji: '🖤' },
-  { role: 'partner' as UserRole, name: 'Purvika', email: 'mamathakp9481@gmail.com', emoji: '🌸' },
-];
+import { useAppStore } from '@/stores/useAppStore';
 
 export default function LoginPage() {
-  const { session, signIn, signInWithOtp, verifyOtp } = useAuth();
-  const [selectedPartner, setSelectedPartner] = useState<'me' | 'partner'>('me');
-  const [authMode, setAuthMode] = useState<'password' | 'otp'>('password');
-  const [email, setEmail] = useState('gnbhaskar636@gmail.com');
+  const { session, signIn, signUp, signInWithOtp, verifyOtp } = useAuth();
+  const { signInAsRole, completeOnboarding } = useAppStore();
+  const [authTab, setAuthTab] = useState<'signin' | 'signup' | 'otp'>('signin');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpToken, setOtpToken] = useState('');
@@ -25,23 +21,25 @@ export default function LoginPage() {
 
   if (session) return <Navigate to="/" replace />;
 
-  function handleSelectPartner(p: (typeof PARTNERS)[number]) {
-    setSelectedPartner(p.role);
-    setEmail(p.email);
-    setError(null);
-    setSuccess(null);
-    setOtpSent(false);
-    setOtpToken('');
-  }
-
   async function handlePasswordSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setSuccess(null);
-    const err = await signIn(email, password);
-    setBusy(false);
-    if (err) setError(err);
+
+    if (authTab === 'signup') {
+      const res = await signUp(email, password, name);
+      setBusy(false);
+      if (!res.ok) {
+        setError(res.error ?? 'Could not create account.');
+      } else {
+        setSuccess('Account created! Welcome to ONLYUS.');
+      }
+    } else {
+      const err = await signIn(email, password);
+      setBusy(false);
+      if (err) setError(err);
+    }
   }
 
   async function handleSendOtp() {
@@ -67,53 +65,42 @@ export default function LoginPage() {
     if (!res.ok) setError(res.error ?? 'Invalid or expired code.');
   }
 
-  return (
-    <AuthShell title="ONLYUS" subtitle="Just the two of us.">
-      <div className="space-y-4">
-        {/* Partner Select Pills */}
-        <div className="grid grid-cols-2 gap-2">
-          {PARTNERS.map((p) => {
-            const isSel = selectedPartner === p.role;
-            return (
-              <button
-                key={p.role}
-                type="button"
-                onClick={() => handleSelectPartner(p)}
-                className={`p-2.5 rounded-2xl flex items-center gap-2 border text-left transition-all ${
-                  isSel
-                    ? 'bg-white/15 border-rose-glow shadow-glow-pink'
-                    : 'glass border-white/10 hover:border-white/20'
-                }`}
-              >
-                <span className="text-xl">{p.emoji}</span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold">{p.name}</div>
-                  <div className="text-[10px] text-white/60 truncate">{p.email.split('@')[0]}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+  function handleDemoLogin() {
+    signInAsRole('me');
+    completeOnboarding();
+  }
 
+  return (
+    <AuthShell title="ONLYUS" subtitle="Private space for two. Anywhere in the world.">
+      <div className="space-y-4">
         {/* Tab Selector */}
-        <div className="grid grid-cols-2 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium">
+        <div className="grid grid-cols-3 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium">
           <button
             type="button"
-            onClick={() => { setAuthMode('password'); setError(null); }}
-            className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
-              authMode === 'password' ? 'bg-love-gradient text-white font-semibold' : 'text-white/60'
+            onClick={() => { setAuthTab('signin'); setError(null); setSuccess(null); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
+              authTab === 'signin' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
             }`}
           >
-            <KeyRound className="h-3 w-3" /> Password
+            <KeyRound className="h-3.5 w-3.5" /> Sign In
           </button>
           <button
             type="button"
-            onClick={() => { setAuthMode('otp'); setError(null); }}
-            className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
-              authMode === 'otp' ? 'bg-love-gradient text-white font-semibold' : 'text-white/60'
+            onClick={() => { setAuthTab('signup'); setError(null); setSuccess(null); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
+              authTab === 'signup' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
             }`}
           >
-            <Mail className="h-3 w-3" /> Email Code
+            <UserPlus className="h-3.5 w-3.5" /> Register
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAuthTab('otp'); setError(null); setSuccess(null); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
+              authTab === 'otp' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
+            }`}
+          >
+            <Mail className="h-3.5 w-3.5" /> Magic Code
           </button>
         </div>
 
@@ -129,14 +116,24 @@ export default function LoginPage() {
           </p>
         )}
 
-        {/* Password Mode */}
-        {authMode === 'password' && (
+        {/* Password / Register Mode */}
+        {(authTab === 'signin' || authTab === 'signup') && (
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
+            {authTab === 'signup' && (
+              <input
+                className={inputCls}
+                type="text"
+                placeholder="Your Name / Nickname"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            )}
             <input
               className={inputCls}
               type="email"
               autoComplete="username"
-              placeholder="Email"
+              placeholder="Your Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -145,10 +142,11 @@ export default function LoginPage() {
               <input
                 className={`${inputCls} pr-10`}
                 type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                placeholder="Password"
+                autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
+                placeholder="Password (min 6 characters)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                minLength={6}
                 required
               />
               <button
@@ -161,32 +159,31 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[11px]">
-              <button
-                type="button"
-                onClick={() => setPassword('OnlyUs@2026!')}
-                className="text-rose-glow hover:underline"
-              >
-                Use Default Password
-              </button>
-              <Link to="/forgot" className="text-white/60 hover:text-white">
-                Forgot password?
-              </Link>
-            </div>
+            {authTab === 'signin' && (
+              <div className="flex items-center justify-end text-[11px]">
+                <Link to="/forgot" className="text-white/60 hover:text-white">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
 
             <button className={btnCls} disabled={busy}>
-              {busy ? 'Signing in…' : `Sign in as ${PARTNERS.find((p) => p.role === selectedPartner)?.name}`}
+              {busy
+                ? 'Connecting…'
+                : authTab === 'signup'
+                ? 'Create Couple Account'
+                : 'Sign In to ONLYUS'}
             </button>
           </form>
         )}
 
         {/* OTP Mode */}
-        {authMode === 'otp' && (
+        {authTab === 'otp' && (
           <div className="space-y-3">
             <input
               className={inputCls}
               type="email"
-              placeholder="Email"
+              placeholder="Your Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -224,6 +221,17 @@ export default function LoginPage() {
             )}
           </div>
         )}
+
+        {/* Quick Demo Preview Option */}
+        <div className="pt-2 text-center">
+          <button
+            type="button"
+            onClick={handleDemoLogin}
+            className="text-xs text-rose-glow/80 hover:text-rose-glow flex items-center justify-center gap-1.5 mx-auto py-2"
+          >
+            <Sparkles className="h-3 w-3" /> Explore App in Demo Mode
+          </button>
+        </div>
       </div>
     </AuthShell>
   );

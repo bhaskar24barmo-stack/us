@@ -35,7 +35,7 @@ import type {
   UserRole,
 } from '@/types/models';
 
-const STORAGE_KEY = 'onlyus.v4';
+const STORAGE_KEY = 'onlyus.v5';
 
 export interface ActiveCallSession {
   id: string;
@@ -58,6 +58,7 @@ interface PersistedSlice {
   currentUserRole: UserRole | null;
   onboarded: boolean;
   pairCode: string;
+  conversationId: string;
   profiles: Record<UserRole, Profile>;
   messages: Message[];
   calls: Call[];
@@ -88,7 +89,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   reducedMotionOverride: false,
 };
 
+function generateDefaultPairCode(): string {
+  const num = Math.floor(100000 + Math.random() * 900000);
+  return `ONLYUS-${num}`;
+}
+
 function loadInitial(): PersistedSlice {
+  const defaultPair = generateDefaultPairCode();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -98,25 +105,23 @@ function loadInitial(): PersistedSlice {
         me: {
           ...DEMO_PROFILES.me,
           ...loadedProfiles.me,
-          avatar_path:
-            loadedProfiles.me?.avatar_path && !loadedProfiles.me.avatar_path.endsWith('.jpg')
-              ? loadedProfiles.me.avatar_path
-              : '/avatars/bhaskar.png',
+          avatar_path: loadedProfiles.me?.avatar_path ?? null,
         },
         partner: {
           ...DEMO_PROFILES.partner,
           ...loadedProfiles.partner,
-          avatar_path:
-            loadedProfiles.partner?.avatar_path && !loadedProfiles.partner.avatar_path.endsWith('.jpg')
-              ? loadedProfiles.partner.avatar_path
-              : '/avatars/purvika.png',
+          avatar_path: loadedProfiles.partner?.avatar_path ?? null,
         },
       };
+
+      const resolvedPair = parsed.pairCode ?? defaultPair;
+      const resolvedConvId = parsed.conversationId ?? (parsed.pairCode ? `conv-${parsed.pairCode.toLowerCase()}` : CONVERSATION_ID);
 
       return {
         currentUserRole: parsed.currentUserRole ?? null,
         onboarded: parsed.onboarded ?? false,
-        pairCode: parsed.pairCode ?? 'ONLYUS-849210',
+        pairCode: resolvedPair,
+        conversationId: resolvedConvId,
         profiles: resolvedProfiles,
         messages: parsed.messages ?? DEMO_MESSAGES,
         calls: parsed.calls ?? DEMO_CALLS,
@@ -134,7 +139,8 @@ function loadInitial(): PersistedSlice {
   return {
     currentUserRole: null,
     onboarded: false,
-    pairCode: 'ONLYUS-849210',
+    pairCode: defaultPair,
+    conversationId: `conv-${defaultPair.toLowerCase()}`,
     profiles: DEMO_PROFILES,
     messages: DEMO_MESSAGES,
     calls: DEMO_CALLS,
@@ -167,6 +173,7 @@ export interface AppStore extends PersistedSlice {
   completeOnboarding: () => void;
   signOutDemo: () => void;
   setPairCode: (code: string) => void;
+  setConversationId: (id: string) => void;
   updateProfile: (role: UserRole, patch: Partial<Profile>) => void;
   receiveLiveMessage: (msg: Message) => void;
   syncRemoteMessages: () => Promise<void>;
@@ -267,6 +274,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       currentUserRole: next.currentUserRole !== undefined ? next.currentUserRole : s.currentUserRole,
       onboarded: next.onboarded !== undefined ? next.onboarded : s.onboarded,
       pairCode: next.pairCode ?? s.pairCode,
+      conversationId: next.conversationId ?? s.conversationId,
       profiles: next.profiles ?? s.profiles,
       messages: next.messages ?? s.messages,
       calls: next.calls ?? s.calls,
@@ -320,8 +328,14 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     setPairCode(code) {
       const normalized = code.trim().toUpperCase() || 'ONLYUS-849210';
-      set({ pairCode: normalized });
-      sync({ pairCode: normalized });
+      const convId = `conv-${normalized.toLowerCase()}`;
+      set({ pairCode: normalized, conversationId: convId });
+      sync({ pairCode: normalized, conversationId: convId });
+    },
+
+    setConversationId(id) {
+      set({ conversationId: id });
+      sync({ conversationId: id });
     },
 
     receiveLiveMessage(msg) {
@@ -412,7 +426,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       const msg: Message = {
         id: `msg-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: get().conversationId || (get().pairCode ? `conv-${get().pairCode.toLowerCase()}` : CONVERSATION_ID),
         sender_id: sender.id,
         client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${nowMs}`,
         kind,
