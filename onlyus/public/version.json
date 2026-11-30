@@ -1,7 +1,7 @@
 {
-  "version": "1.1.3",
-  "versionCode": 13,
-  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/releases/download/v1.1.3/ONLYUS-v1.1.3.apk",
-  "notes": "v1.1.3: Instant direct-to-phone notifications with sound and haptic vibration for all incoming partner messages, snaps, and whispers across the entire app and when minimized.",
-  "mandatory": true
+  "version": "2.1.0",
+  "versionCode": 15,
+  "apkUrl": "https://github.com/bhaskar24barmo-stack/us/releases/download/v2.1.0/ONLYUS-v2.1.0.apk",
+  "notes": "v2.1.0 Public Edition: Open registration for any couple, instant dynamic 6-digit couple pairing, real-time sync, and fresh privacy-first couple space.",
+  "mandatory": false
 }
