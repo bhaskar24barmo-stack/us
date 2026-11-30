@@ -28,16 +28,16 @@ export default function TiltCard({ children, className = '' }: TiltCardProps) {
     <div
       onPointerMove={handleMove}
       onPointerLeave={handleLeave}
-      className={`relative transition-transform duration-200 ease-out will-change-transform ${className}`}
+      className={`relative transition-transform duration-300 ease-out will-change-transform ${className}`}
       style={{
-        transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+        transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(6px)`,
         transformStyle: 'preserve-3d',
       }}
     >
       <div
-        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-40 transition-opacity"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-60 transition-opacity duration-300"
         style={{
-          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.14), transparent 55%)`,
+          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.2), transparent 60%)`,
         }}
       />
       {children}

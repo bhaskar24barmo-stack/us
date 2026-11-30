@@ -270,34 +270,38 @@ export default function HomePage() {
       </div>
 
       {/* Days Together Hero Card */}
-      <TiltCard className="glass rounded-3xl p-5 bg-love-gradient-soft border border-rose-glow/25 space-y-4">
+      <TiltCard className="glass-premium rounded-[32px] p-6 bg-gradient-to-br from-rose-500/15 via-purple-500/10 to-indigo-500/10 border border-white/20 shadow-2xl space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-rose-soft font-semibold">
-              Days Together
+            <div className="text-[11px] uppercase tracking-wider text-rose-300 font-semibold flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-rose-400 animate-pulse" /> Days in Love
             </div>
-            <div className="text-3xl font-bold mt-0.5">{daysTogether} days</div>
-            <p className="text-xs text-white/60 mt-0.5">
+            <div className="text-4xl font-extrabold tracking-tight mt-1 bg-gradient-to-r from-white via-rose-100 to-rose-200 bg-clip-text text-transparent">
+              {daysTogether} <span className="text-xl font-normal text-white/70">days</span>
+            </div>
+            <p className="text-xs text-white/60 mt-1 font-medium">
               Since {new Date(world.anniversaryDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <motion.button
-              whileTap={{ scale: 0.9 }}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
               type="button"
               onClick={handleMissingYou}
-              className="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold flex items-center gap-1.5 transition-all min-h-[44px]"
+              className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md active:scale-95 min-h-[44px]"
             >
               <span>🥺</span> Miss You
             </motion.button>
             <motion.button
-              whileTap={{ scale: 0.9 }}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
               type="button"
               onClick={handleThinkingOfYou}
-              className="px-4 py-2.5 rounded-2xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink min-h-[44px]"
+              className="px-4 py-2.5 rounded-2xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink active:scale-95 min-h-[44px]"
             >
-              <Heart className="h-4 w-4 fill-white" />
+              <Heart className="h-4 w-4 fill-white animate-bounce" />
               {pingSent ? 'Sent ❤️' : 'Thinking of You'}
             </motion.button>
           </div>
@@ -395,44 +399,52 @@ export default function HomePage() {
       </button>
 
       {/* Quick Navigation Actions */}
-      <div className="grid grid-cols-4 gap-2">
-        <button
+      <div className="grid grid-cols-4 gap-3">
+        <motion.button
+          whileHover={{ y: -3, scale: 1.02 }}
+          whileTap={{ scale: 0.94 }}
           type="button"
           onClick={() => navigate('/chats')}
-          className="relative glass rounded-2xl py-3 flex flex-col items-center gap-1.5 hover:border-rose-glow/40 transition-colors"
+          className="relative glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-rose-glow/50 transition-all shadow-lg border border-white/10"
         >
-          <MessageCircleHeart className="h-5 w-5 text-rose-glow" />
-          <span className="text-[11px] font-medium">Chat</span>
+          <MessageCircleHeart className="h-6 w-6 text-rose-400 drop-shadow-[0_2px_8px_rgba(251,113,133,0.5)]" />
+          <span className="text-[11px] font-semibold text-white/90">Chat</span>
           {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-2 h-4 min-w-[16px] px-1 rounded-full bg-rose-glow text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute top-1.5 right-2 h-4 min-w-[16px] px-1 rounded-full bg-rose-glow text-[10px] font-bold flex items-center justify-center shadow-glow-pink">
               {unreadCount}
             </span>
           )}
-        </button>
-        <button
+        </motion.button>
+        <motion.button
+          whileHover={{ y: -3, scale: 1.02 }}
+          whileTap={{ scale: 0.94 }}
           type="button"
           onClick={() => navigate('/camera')}
-          className="glass rounded-2xl py-3 flex flex-col items-center gap-1.5 hover:border-rose-glow/40 transition-colors"
+          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-violet-400/50 transition-all shadow-lg border border-white/10"
         >
-          <Camera className="h-5 w-5 text-violet-glow" />
-          <span className="text-[11px] font-medium">Camera</span>
-        </button>
-        <button
+          <Camera className="h-6 w-6 text-violet-400 drop-shadow-[0_2px_8px_rgba(167,139,250,0.5)]" />
+          <span className="text-[11px] font-semibold text-white/90">Camera</span>
+        </motion.button>
+        <motion.button
+          whileHover={{ y: -3, scale: 1.02 }}
+          whileTap={{ scale: 0.94 }}
           type="button"
           onClick={() => navigate('/gallery')}
-          className="glass rounded-2xl py-3 flex flex-col items-center gap-1.5 hover:border-rose-glow/40 transition-colors"
+          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-sky-400/50 transition-all shadow-lg border border-white/10"
         >
-          <Image className="h-5 w-5 text-sky-300" />
-          <span className="text-[11px] font-medium">Gallery</span>
-        </button>
-        <button
+          <Image className="h-6 w-6 text-sky-400 drop-shadow-[0_2px_8px_rgba(56,189,248,0.5)]" />
+          <span className="text-[11px] font-semibold text-white/90">Memories</span>
+        </motion.button>
+        <motion.button
+          whileHover={{ y: -3, scale: 1.02 }}
+          whileTap={{ scale: 0.94 }}
           type="button"
           onClick={() => navigate('/calls')}
-          className="glass rounded-2xl py-3 flex flex-col items-center gap-1.5 hover:border-rose-glow/40 transition-colors"
+          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-emerald-400/50 transition-all shadow-lg border border-white/10"
         >
-          <Phone className="h-5 w-5 text-emerald-300" />
-          <span className="text-[11px] font-medium">Call</span>
-        </button>
+          <Phone className="h-6 w-6 text-emerald-400 drop-shadow-[0_2px_8px_rgba(52,211,153,0.5)]" />
+          <span className="text-[11px] font-semibold text-white/90">Call</span>
+        </motion.button>
       </div>
 
       {/* My Mood Check-in */}
@@ -529,31 +541,43 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2">
-        <button
+      <div className="grid grid-cols-3 gap-3">
+        <motion.button
+          whileHover={{ y: -2, scale: 1.02 }}
+          whileTap={{ scale: 0.95 }}
           type="button"
           onClick={() => navigate('/countdowns')}
-          className="glass rounded-2xl p-3 flex flex-col items-start gap-1.5 text-left"
+          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-amber-400/40 shadow-md transition-all"
         >
-          <Timer className="h-4 w-4 text-amber-300" />
-          <span className="text-xs font-semibold">Countdowns</span>
-        </button>
-        <button
+          <div className="p-2 rounded-xl bg-amber-400/10">
+            <Timer className="h-4 w-4 text-amber-300" />
+          </div>
+          <span className="text-xs font-semibold text-white/90">Countdowns</span>
+        </motion.button>
+        <motion.button
+          whileHover={{ y: -2, scale: 1.02 }}
+          whileTap={{ scale: 0.95 }}
           type="button"
           onClick={() => navigate('/bucket-list')}
-          className="glass rounded-2xl p-3 flex flex-col items-start gap-1.5 text-left"
+          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-emerald-400/40 shadow-md transition-all"
         >
-          <CheckSquare className="h-4 w-4 text-emerald-300" />
-          <span className="text-xs font-semibold">Bucket List</span>
-        </button>
-        <button
+          <div className="p-2 rounded-xl bg-emerald-400/10">
+            <CheckSquare className="h-4 w-4 text-emerald-300" />
+          </div>
+          <span className="text-xs font-semibold text-white/90">Bucket List</span>
+        </motion.button>
+        <motion.button
+          whileHover={{ y: -2, scale: 1.02 }}
+          whileTap={{ scale: 0.95 }}
           type="button"
           onClick={() => navigate('/journal')}
-          className="glass rounded-2xl p-3 flex flex-col items-start gap-1.5 text-left"
+          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-rose-400/40 shadow-md transition-all"
         >
-          <NotebookPen className="h-4 w-4 text-rose-soft" />
-          <span className="text-xs font-semibold">Journal</span>
-        </button>
+          <div className="p-2 rounded-xl bg-rose-400/10">
+            <NotebookPen className="h-4 w-4 text-rose-300" />
+          </div>
+          <span className="text-xs font-semibold text-white/90">Journal</span>
+        </motion.button>
       </div>
 
       {/* Heartbeat Touch Modal */}
