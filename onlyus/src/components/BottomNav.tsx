@@ -26,7 +26,7 @@ export default function BottomNav() {
       aria-label="Main navigation"
       className="fixed bottom-0 inset-x-0 z-30 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none"
     >
-      <div className="mx-auto max-w-md glass-strong rounded-[32px] px-3 py-2 shadow-2xl pointer-events-auto flex items-center justify-around border border-white/15 backdrop-blur-3xl bg-black/40">
+      <div className="mx-auto max-w-md glass-strong rounded-[28px] px-2.5 py-2 shadow-2xl pointer-events-auto flex items-center justify-around border border-white/12">
         {TABS.map((tab) => {
           const active =
             pathname === tab.path ||

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkPlus, Heart, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import RealEmoji from '@/components/RealEmoji';
 import type { Message } from '@/types/models';
 
 interface SnapViewModalProps {
@@ -67,8 +68,8 @@ export default function SnapViewModal({
         {/* Top Snapchat Header & Countdown Ring */}
         <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-full bg-love-gradient flex items-center justify-center text-sm shadow-glow-pink border border-white/20">
-              {partnerEmoji || '💖'}
+            <div className="h-9 w-9 rounded-full bg-love-gradient flex items-center justify-center shadow-glow-pink border border-white/20">
+              <RealEmoji emoji={partnerEmoji || '💖'} size={18} />
             </div>
             <div>
               <div className="text-white text-sm font-bold leading-tight">{partnerName}</div>

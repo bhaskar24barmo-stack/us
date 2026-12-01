@@ -42,6 +42,7 @@ import { uploadPrivateMedia } from '@/services/mediaStorage';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import AvatarBubble from '@/components/AvatarBubble';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
+import RealEmoji from '@/components/RealEmoji';
 import SnapPeekingAvatar from '@/components/SnapPeekingAvatar';
 import SnapViewModal from '@/components/SnapViewModal';
 import VoiceMessagePlayer from '@/features/chat/VoiceMessagePlayer';
@@ -916,9 +917,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                       <button
                         key={em}
                         onClick={() => toggleReaction(msg.id, em)}
-                        className="px-1.5 py-0.5 rounded-full glass-strong text-xs shadow-sm border border-white/15"
+                        className="px-1.5 py-0.5 rounded-full glass-strong flex items-center justify-center shadow-sm border border-white/15"
                       >
-                        {em}
+                        <RealEmoji emoji={em} size={14} />
                       </button>
                     ))}
                   </motion.div>
@@ -941,9 +942,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                             setFloatingHeartKey((k) => k + 1);
                             setActiveMenuId(null);
                           }}
-                          className="h-7 w-7 rounded-full hover:bg-white/15 text-sm transition-transform hover:scale-125"
+                          className="h-8 w-8 rounded-full hover:bg-white/15 flex items-center justify-center transition-transform hover:scale-125"
                         >
-                          {em}
+                          <RealEmoji emoji={em} size={18} />
                         </button>
                       ))}
                       <span className="w-px h-4 bg-white/15 mx-0.5" />

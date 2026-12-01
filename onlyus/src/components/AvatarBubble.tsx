@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import RealEmoji from '@/components/RealEmoji';
 import type { Profile } from '@/types/models';
 
 interface AvatarBubbleProps {
@@ -10,12 +11,14 @@ interface AvatarBubbleProps {
 export default function AvatarBubble({ profile, size = 'md', showOnline = false }: AvatarBubbleProps) {
   const dims =
     size === 'xl'
-      ? 'h-20 w-20 rounded-full text-3xl'
+      ? 'h-20 w-20 rounded-full'
       : size === 'lg'
-      ? 'h-14 w-14 rounded-full text-2xl'
+      ? 'h-14 w-14 rounded-full'
       : size === 'sm'
-      ? 'h-8 w-8 rounded-full text-sm'
-      : 'h-10 w-10 rounded-full text-lg';
+      ? 'h-8 w-8 rounded-full'
+      : 'h-10 w-10 rounded-full';
+
+  const fallbackPx = size === 'xl' ? 36 : size === 'lg' ? 26 : size === 'sm' ? 16 : 20;
 
   const auraRing = profile.aura_ring ?? 'none';
 
@@ -51,7 +54,7 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
             loading="lazy"
           />
         ) : (
-          <span className="font-semibold select-none leading-none">{profile.avatar_emoji}</span>
+          <RealEmoji emoji={profile.avatar_emoji || '💖'} size={fallbackPx} />
         )}
       </motion.div>
 
@@ -65,8 +68,8 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
 
       {/* Late night sleep indicator */}
       {showOnline && !profile.online && isLateNight && (
-        <span className="absolute -top-1.5 -right-1 text-[11px] animate-bounce select-none pointer-events-none">
-          💤
+        <span className="absolute -top-1.5 -right-1 select-none pointer-events-none">
+          <RealEmoji emoji="💤" size={13} />
         </span>
       )}
     </div>

@@ -1,18 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Heart, Zap, RefreshCw } from 'lucide-react';
+import { Check, MessageSquareHeart, RefreshCw, Send } from 'lucide-react';
 import { triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 
-const LOVE_PROMPTS = [
-  "What made you smile today?",
-  "What is your favorite memory of us?",
-  "If we could teleport right now, where would we go?",
-  "What is one thing you love about me most?",
-  "Send a quick kiss emoji! 💋",
-  "How can I make your day sweeter today?",
-  "What song reminds you of us?",
-  "Describe our love in three words."
+const CONVERSATION_PROMPTS = [
+  'What small moment from today brought you peace or made you smile?',
+  'What is one memory of us that you never want to forget?',
+  'If we had a free weekend right now, where would you want us to escape to?',
+  'What is something new you would love for us to experience together this month?',
+  'What song instantly reminds you of us when it comes on?',
+  'What is one thing I did recently that made you feel truly appreciated?',
+  'What are you looking forward to most in the next few weeks?',
 ];
 
 export default function LoveWidget() {
@@ -20,24 +19,21 @@ export default function LoveWidget() {
   const role = currentUserRole ?? 'me';
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
 
-  const [promptIdx, setPromptIdx] = useState(0);
+  const [promptIdx, setPromptIdx] = useState(() =>
+    Math.floor(Math.random() * CONVERSATION_PROMPTS.length)
+  );
   const [sentPing, setSentPing] = useState(false);
-
-  useEffect(() => {
-    // Pick a random prompt once mounted
-    setPromptIdx(Math.floor(Math.random() * LOVE_PROMPTS.length));
-  }, []);
 
   function handleNextPrompt() {
     triggerHeartbeatHaptic();
-    setPromptIdx((prev) => (prev + 1) % LOVE_PROMPTS.length);
+    setPromptIdx((prev) => (prev + 1) % CONVERSATION_PROMPTS.length);
   }
 
   function handleSendPrompt() {
     triggerHeartbeatHaptic();
     sendMessage({
       kind: 'love_note',
-      body: `✨ Love Question: "${LOVE_PROMPTS[promptIdx]}" — What do you think, ${partner.display_name}? ❤️`
+      body: `Daily Prompt: "${CONVERSATION_PROMPTS[promptIdx]}" — What do you think, ${partner.display_name}?`,
     });
     setSentPing(true);
     setTimeout(() => setSentPing(false), 2500);
@@ -45,24 +41,26 @@ export default function LoveWidget() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="glass-premium rounded-[28px] p-4 border border-rose-glow/20 relative overflow-hidden shadow-xl"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="glass-premium rounded-[26px] p-5 border border-white/10 relative overflow-hidden"
     >
-      <div className="absolute -right-8 -top-8 w-24 h-24 bg-rose-500/10 rounded-full blur-xl pointer-events-none" />
-
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-xl bg-rose-500/15 border border-rose-400/20">
-            <Sparkles className="h-4 w-4 text-rose-300" />
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-xl bg-rose-500/15 border border-rose-400/20 flex items-center justify-center">
+            <MessageSquareHeart className="h-4 w-4 text-rose-400" />
           </div>
-          <span className="text-xs font-bold text-white/90">Daily Love Spark</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-white/75">
+            Conversation Prompt
+          </span>
         </div>
         <button
           type="button"
           onClick={handleNextPrompt}
-          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-          title="Shuffle prompt"
+          className="h-8 w-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors flex items-center justify-center"
+          title="Next prompt"
+          aria-label="Next prompt"
         >
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
@@ -74,30 +72,31 @@ export default function LoveWidget() {
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
-          className="text-sm font-medium text-white/95 my-2 italic pl-1 border-l-2 border-rose-400/50"
+          transition={{ duration: 0.2 }}
+          className="text-[15px] font-medium text-white/95 leading-relaxed mb-4 pl-3 border-l-2 border-rose-500/50"
         >
-          &ldquo;{LOVE_PROMPTS[promptIdx]}&rdquo;
+          {CONVERSATION_PROMPTS[promptIdx]}
         </motion.p>
       </AnimatePresence>
 
-      <div className="flex items-center justify-between pt-1">
-        <span className="text-[10px] text-white/50">
-          Share this thought with {partner.display_name}
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <span className="text-xs text-white/50 truncate">
+          Start a conversation with {partner.display_name}
         </span>
         <motion.button
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.96 }}
           type="button"
           onClick={handleSendPrompt}
-          className="px-3.5 py-1.5 rounded-xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink"
+          className="shrink-0 px-4 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink min-h-[38px]"
         >
           {sentPing ? (
             <>
-              <Heart className="h-3.5 w-3.5 fill-white" /> Sent!
+              <Check className="h-3.5 w-3.5" /> Sent
             </>
           ) : (
             <>
-              <Zap className="h-3.5 w-3.5 fill-white" /> Ask Partner
+              <Send className="h-3.5 w-3.5" /> Send to Chat
             </>
           )}
         </motion.button>

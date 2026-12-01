@@ -16,6 +16,7 @@ import {
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
+import AvatarStudioModal from '@/components/AvatarStudioModal';
 import TiltCard from '@/components/TiltCard';
 import { useAppStore } from '@/stores/useAppStore';
 import { useAuth } from '@/features/auth/authStore';
@@ -59,6 +60,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
   const [statusText, setStatusText] = useState(me.status_text);
   const [savedToast, setSavedToast] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -149,18 +151,18 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
           onClick={switchRole}
           className="px-3 py-1.5 rounded-full glass text-xs flex items-center gap-1.5 text-rose-soft shrink-0 whitespace-nowrap"
         >
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Switch to {role === 'me' ? 'Purvika' : 'Bhaskar'}
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Switch to {profiles[role === 'me' ? 'partner' : 'me'].display_name}
         </button>
       </div>
 
-      {/* Two-Person Friend Link & Live Presence */}
+      {/* Partner Link & Live Presence */}
       <div className="glass rounded-3xl p-4 space-y-2.5 border border-white/15">
         <div className="flex items-center justify-between">
           <div className="text-xs font-semibold uppercase tracking-wider text-rose-soft">
-            Private Friends (2 / 2)
+            Couple Space
           </div>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-            Open-Source Presence
+          <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-medium">
+            Synced
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -238,18 +240,10 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
               />
               <button
                 type="button"
-                onClick={() =>
-                  updateProfile(role, {
-                    avatar_path: role === 'me' ? '/avatars/bhaskar.png' : '/avatars/purvika.png',
-                  })
-                }
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                  me.avatar_path?.includes(role === 'me' ? 'bhaskar' : 'purvika')
-                    ? 'bg-love-gradient text-white shadow-glow-pink'
-                    : 'bg-white/10 hover:bg-white/15 text-white/90 border border-white/15'
-                }`}
+                onClick={() => setAvatarStudioOpen(true)}
+                className="px-3.5 py-1.5 rounded-full bg-love-gradient text-white shadow-glow-pink text-xs font-semibold flex items-center gap-1.5 transition-all"
               >
-                <Sparkles className="h-3.5 w-3.5 text-rose-soft" /> 3D Avatar
+                <Sparkles className="h-3.5 w-3.5" /> Character Studio
               </button>
               <button
                 type="button"
@@ -264,7 +258,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                   onClick={() => updateProfile(role, { avatar_path: undefined })}
                   className="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-xs text-white/60"
                 >
-                  Reset to Emoji
+                  Clear Photo
                 </button>
               )}
             </div>
@@ -273,14 +267,14 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             <div className="pt-2">
               <div className="text-[11px] font-semibold text-white/70 mb-1.5 flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 text-rose-soft" />
-                Animated Aura Ring
+                Aura Ring
               </div>
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
                 {[
-                  { id: 'heartbeat', label: '❤️ Pulse' },
-                  { id: 'golden', label: '✨ Golden' },
-                  { id: 'flame', label: '🔥 Streak' },
-                  { id: 'rose', label: '🌸 Bloom' },
+                  { id: 'heartbeat', label: 'Pulse' },
+                  { id: 'golden', label: 'Golden' },
+                  { id: 'flame', label: 'Streak' },
+                  { id: 'rose', label: 'Bloom' },
                   { id: 'none', label: 'Minimal' },
                 ].map((ring) => (
                   <button
@@ -496,6 +490,8 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
           </button>
         </div>
       </div>
+
+      <AvatarStudioModal open={avatarStudioOpen} onClose={() => setAvatarStudioOpen(false)} />
     </div>
   );
 }

@@ -87,14 +87,14 @@ export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps
   };
 
   return (
-    <Sheet open={isOpen} onClose={handleDismiss} title="Welcome to ONLYUS v2.1 💖">
+    <Sheet open={isOpen} onClose={handleDismiss} title="What's New in ONLYUS">
       <div className="space-y-4 pt-1 max-h-[70vh] overflow-y-auto no-scrollbar">
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-soft text-xs font-semibold">
-            <Sparkles className="h-3.5 w-3.5 text-rose-glow" /> Major Upgrade
+            <Sparkles className="h-3.5 w-3.5 text-rose-glow" /> Latest Release
           </div>
           <p className="text-xs text-white/70">
-            A brand new chapter of private intimacy, crafted just for you two.
+            A private space crafted for meaningful connection.
           </p>
         </div>
 
@@ -120,9 +120,9 @@ export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps
         <Button
           variant="primary"
           onClick={handleDismiss}
-          className="w-full min-h-[48px] font-bold text-sm shadow-glow-pink flex items-center justify-center gap-2 mt-2"
+          className="w-full min-h-[48px] font-semibold text-sm shadow-glow-pink flex items-center justify-center gap-2 mt-2"
         >
-          <Heart className="h-4 w-4 fill-current" /> Let&apos;s Explore v2
+          <Heart className="h-4 w-4 fill-current" /> Continue to ONLYUS
         </Button>
       </div>
     </Sheet>

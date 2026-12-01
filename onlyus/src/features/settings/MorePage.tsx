@@ -160,7 +160,7 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
             className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-white/5 text-left"
           >
             <span className="flex items-center gap-3">
-              <Sparkles className="h-4 w-4 text-rose-glow" /> What&apos;s New in ONLYUS v2
+              <Sparkles className="h-4 w-4 text-rose-glow" /> What&apos;s New in ONLYUS
             </span>
             <ChevronRight className="h-4 w-4 text-white/40" />
           </button>

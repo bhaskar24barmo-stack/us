@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/stores/useAppStore';
@@ -128,18 +130,25 @@ export const useAuth = create<AuthState>((set) => ({
 
   async signInWithGoogle() {
     if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
-    const isNative = typeof window !== 'undefined' && (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })?.Capacitor?.isNativePlatform?.();
-    const redirectTo = isNative ? 'com.onlyus.app://login-callback' : (typeof window !== 'undefined' ? `${window.location.origin}/` : undefined);
+    const isNative = Capacitor.isNativePlatform();
+    const redirectTo = isNative
+      ? 'com.onlyus.app://login-callback'
+      : typeof window !== 'undefined'
+        ? `${window.location.origin}/`
+        : undefined;
+
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
+        skipBrowserRedirect: isNative,
         queryParams: { prompt: 'select_account' },
       },
     });
     if (error) return { ok: false, error: error.message };
-    if (data?.url && typeof window !== 'undefined') {
-      window.location.href = data.url;
+
+    if (isNative && data?.url) {
+      await Browser.open({ url: data.url, presentationStyle: 'popover' });
     }
     return { ok: true };
   },

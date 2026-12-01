@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import RealEmoji from '@/components/RealEmoji';
 
 interface SnapPeekingAvatarProps {
   name: string;
@@ -43,7 +44,7 @@ export default function SnapPeekingAvatar({
           {avatarPath ? (
             <img src={avatarPath} alt={name} className="h-full w-full object-cover" />
           ) : (
-            <span>{emoji}</span>
+            <RealEmoji emoji={emoji || '💖'} size={16} />
           )}
           <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-ink-950" />
         </motion.div>
@@ -57,7 +58,7 @@ export default function SnapPeekingAvatar({
               <span className="h-1 w-1 rounded-full bg-rose-glow animate-bounce" style={{ animationDelay: '300ms' }} />
             </span>
           ) : (
-            <span className="text-rose-soft text-[10px]">✨ tap for hearts</span>
+            <span className="text-rose-soft text-[10px]">Tap to send love</span>
           )}
         </div>
       </motion.button>

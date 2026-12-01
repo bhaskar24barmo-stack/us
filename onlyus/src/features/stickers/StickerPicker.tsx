@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Search, Star, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import RealEmoji from '@/components/RealEmoji';
 import { STICKER_CATALOG } from '@/data/demoData';
 import { ANIMATED_GIF_CATALOG, searchAnimatedGifs, type AnimatedGifItem, type GifCategory } from '@/services/gifs';
 import { useAppStore } from '@/stores/useAppStore';
@@ -48,15 +49,16 @@ export function StickerCard({ sticker, size = 'md' }: { sticker: StickerItem; si
       ? { rotate: [0, 360] }
       : { y: [0, -4, 0], rotate: [-2, 2, -2] };
 
-  const dims = size === 'lg' ? 'h-24 w-24 text-5xl' : size === 'sm' ? 'h-12 w-12 text-2xl' : 'h-16 w-16 text-3xl';
+  const dims = size === 'lg' ? 'h-24 w-24' : size === 'sm' ? 'h-12 w-12' : 'h-16 w-16';
+  const emojiPx = size === 'lg' ? 48 : size === 'sm' ? 24 : 34;
 
   return (
     <motion.div
       animate={anim}
-      transition={{ duration: sticker.animation === 'spin' ? 6 : 2.2, repeat: Infinity, ease: 'easeInOut' }}
+      transition={{ duration: sticker.animation === 'spin' ? 6 : 2.4, repeat: Infinity, ease: 'easeInOut' }}
       className={`${dims} rounded-2xl bg-gradient-to-br ${sticker.gradient} flex items-center justify-center shadow-glow-pink border border-white/20 select-none`}
     >
-      {sticker.emoji}
+      <RealEmoji emoji={sticker.emoji} size={emojiPx} />
     </motion.div>
   );
 }
@@ -207,9 +209,9 @@ export default function StickerPicker({
               key={em}
               type="button"
               onClick={() => onSelectEmoji(em)}
-              className="h-10 rounded-xl text-xl hover:bg-white/10 active:scale-90 transition-transform"
+              className="h-10 rounded-xl flex items-center justify-center hover:bg-white/10 active:scale-90 transition-transform"
             >
-              {em}
+              <RealEmoji emoji={em} size={22} />
             </button>
           ))}
         </div>

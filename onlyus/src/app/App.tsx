@@ -1,4 +1,5 @@
 import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { MotionConfig } from 'framer-motion';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -125,23 +126,37 @@ export default function App() {
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
 
-    // Listen for deep link OAuth returns into the native app
-    void CapApp.addListener('appUrlOpen', async (data) => {
-      if (data.url && data.url.includes('com.onlyus.app')) {
-        // Exchange code or fragment with Supabase
-        const urlObj = new URL(data.url);
-        if (urlObj.hash) {
-          const params = new URLSearchParams(urlObj.hash.substring(1));
+    // Handle native OAuth deep-link callback (both cold launch and warm app return)
+    const handleOAuthDeepLink = async (rawUrl?: string | null) => {
+      if (!rawUrl || !rawUrl.startsWith('com.onlyus.app://')) return;
+      await Browser.close().catch(() => {});
+      if (!supabase) return;
+      try {
+        const parsed = new URL(rawUrl);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+          return;
+        }
+        if (parsed.hash) {
+          const params = new URLSearchParams(parsed.hash.substring(1));
           const accessToken = params.get('access_token');
           const refreshToken = params.get('refresh_token');
-          if (accessToken && refreshToken && supabase) {
+          if (accessToken && refreshToken) {
             await supabase.auth.setSession({
               access_token: accessToken,
               refresh_token: refreshToken,
             });
           }
         }
+      } catch (err) {
+        console.warn('OAuth deep-link parse error:', err);
       }
+    };
+
+    void CapApp.getLaunchUrl().then((res) => handleOAuthDeepLink(res?.url));
+    const appUrlSub = CapApp.addListener('appUrlOpen', (data) => {
+      void handleOAuthDeepLink(data.url);
     });
 
     initNotificationActionListeners((route) => {
@@ -149,6 +164,10 @@ export default function App() {
         window.location.assign(route);
       }
     });
+
+    return () => {
+      void appUrlSub.then((h) => h.remove());
+    };
   }, []);
 
   useEffect(() => {

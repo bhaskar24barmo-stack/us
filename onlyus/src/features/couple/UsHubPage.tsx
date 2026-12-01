@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarHeart, CheckSquare, BookHeart, Sparkles, Heart, Clock, Calendar, StickyNote, Share2, Copy, Check } from 'lucide-react';
+import { CalendarHeart, CheckSquare, BookHeart, Sparkles, Heart, Clock, Calendar, StickyNote, Share2, Copy, Check, Mail, Gem } from 'lucide-react';
 import { Card } from '@/design-system/Card';
 import { useAppStore } from '@/stores/useAppStore';
 import { COPY } from '@/copy';
@@ -88,7 +88,7 @@ export default function UsHubPage() {
           </span>
         </div>
         <div className="text-lg font-bold text-white leading-snug">
-          Building our forever with {partner.display_name} 💕
+          Shared life with {partner.display_name}
         </div>
         <p className="text-xs text-white/70 italic">
           "{world.dailyRomanticMessage || 'Every moment with you is my favorite memory.'}"
@@ -191,7 +191,7 @@ export default function UsHubPage() {
           <div>
             <div className="text-sm font-bold text-white">Countdowns</div>
             <div className="text-[11px] text-white/60 truncate">
-              {nextCountdown ? `${nextCountdown.emoji || '⏳'} ${nextCountdown.title}` : 'Plan next event'}
+              {nextCountdown ? nextCountdown.title : 'Plan next event'}
             </div>
           </div>
         </Card>
@@ -295,18 +295,22 @@ export default function UsHubPage() {
           </div>
         </div>
         <div className="space-y-2.5 text-xs text-white/80">
-          <div className="flex items-center gap-3 p-2 rounded-2xl bg-white/5">
-            <span className="text-base select-none">💌</span>
+          <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/5">
+            <div className="h-8 w-8 rounded-xl bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0">
+              <Mail className="h-4 w-4" />
+            </div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-white">First Message Sent</div>
-              <div className="text-[10px] text-white/50">Where our forever began</div>
+              <div className="text-[11px] text-white/50">Where your private space began</div>
             </div>
           </div>
-          <div className="flex items-center gap-3 p-2 rounded-2xl bg-white/5">
-            <span className="text-base select-none">💍</span>
+          <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/5">
+            <div className="h-8 w-8 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
+              <Gem className="h-4 w-4" />
+            </div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-white">Anniversary Date</div>
-              <div className="text-[10px] text-white/50">
+              <div className="text-[11px] text-white/50">
                 {world.anniversaryDate || 'Celebrated every year'}
               </div>
             </div>

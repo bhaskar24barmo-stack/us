@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail, Sparkles, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, UserPlus } from 'lucide-react';
 import { useAuth } from './authStore';
 import { AuthShell, btnCls, inputCls } from './AuthShell';
 import { useAppStore } from '@/stores/useAppStore';
@@ -252,14 +252,14 @@ export default function LoginPage() {
           {busy ? 'Connecting…' : 'Continue with Google'}
         </button>
 
-        {/* Quick Demo Preview Option */}
+        {/* Quick Preview Option */}
         <div className="pt-2 text-center">
           <button
             type="button"
             onClick={handleDemoLogin}
-            className="text-xs text-rose-glow/80 hover:text-rose-glow flex items-center justify-center gap-1.5 mx-auto py-2"
+            className="text-xs text-white/50 hover:text-white/85 transition-colors mx-auto py-2"
           >
-            <Sparkles className="h-3 w-3" /> Explore App in Demo Mode
+            Continue without account (Local Preview)
           </button>
         </div>
       </div>

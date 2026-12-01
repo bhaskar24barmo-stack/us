@@ -1,8 +1,10 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, Copy, Eye, EyeOff, Heart, KeyRound, Mail, Share2, Sparkles, UserPlus } from 'lucide-react';
+import { ArrowRight, Camera, Check, Copy, Eye, EyeOff, Heart, KeyRound, Mail, MessageSquareHeart, Share2, Sparkles, UserPlus, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import AvatarStudioModal from '@/components/AvatarStudioModal';
 import FloatingHearts from '@/components/FloatingHearts';
 import { useAuth } from '@/features/auth/authStore';
+import { buildAvatarSvgDataUrl, DEFAULT_AVATAR_CONFIG } from '@/lib/avatarSvg';
 import { useAppStore } from '@/stores/useAppStore';
 
 type Stage = 'splash' | 'welcome' | 'login' | 'setup' | 'pair' | 'permissions';
@@ -47,8 +49,11 @@ export default function SplashAndOnboarding() {
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
 
   const [bioInput, setBioInput] = useState(profiles.me.bio);
-  const [emojiInput, setEmojiInput] = useState(profiles.me.avatar_emoji || '💖');
-  const [accentInput, setAccentInput] = useState(profiles.me.accent_color || '#ff4d8d');
+  const [avatarPathInput, setAvatarPathInput] = useState<string>(
+    () => profiles.me.avatar_path || buildAvatarSvgDataUrl(DEFAULT_AVATAR_CONFIG)
+  );
+  const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
+  const [accentInput, setAccentInput] = useState(profiles.me.accent_color || '#e11d48');
   const [anniversaryInput, setAnniversaryInput] = useState(
     useAppStore.getState().world.anniversaryDate || new Date().toISOString().slice(0, 10)
   );
@@ -134,8 +139,8 @@ export default function SplashAndOnboarding() {
     e.preventDefault();
     updateProfile('me', {
       display_name: nameInput.trim() || 'You',
-      bio: bioInput.trim() || 'In love with my favorite person ✨',
-      avatar_emoji: emojiInput || '💖',
+      bio: bioInput.trim() || 'Sharing moments together',
+      avatar_path: avatarPathInput,
       accent_color: accentInput,
     });
     if (partnerNameInput.trim()) {
@@ -237,10 +242,19 @@ export default function SplashAndOnboarding() {
             <p className="mt-3 text-sm text-white/70 leading-relaxed">
               Your private sanctuary for instant snaps, voice notes, HD video calls, and real-time presence.
             </p>
-            <div className="mt-6 grid grid-cols-3 gap-2 text-[11px] text-white/80">
-              <div className="glass rounded-2xl px-2 py-2.5 whitespace-nowrap">💬 Private Chat</div>
-              <div className="glass rounded-2xl px-2 py-2.5 whitespace-nowrap">📸 Live Moments</div>
-              <div className="glass rounded-2xl px-2 py-2.5 whitespace-nowrap">📞 HD Calls</div>
+            <div className="mt-7 grid grid-cols-3 gap-2.5 text-xs text-white/85 font-medium">
+              <div className="glass rounded-2xl px-2.5 py-3 flex flex-col items-center gap-2 border border-white/10">
+                <MessageSquareHeart className="h-5 w-5 text-rose-400" />
+                <span>Private Chat</span>
+              </div>
+              <div className="glass rounded-2xl px-2.5 py-3 flex flex-col items-center gap-2 border border-white/10">
+                <Camera className="h-5 w-5 text-violet-400" />
+                <span>Live Snaps</span>
+              </div>
+              <div className="glass rounded-2xl px-2.5 py-3 flex flex-col items-center gap-2 border border-white/10">
+                <Video className="h-5 w-5 text-sky-400" />
+                <span>HD Calls</span>
+              </div>
             </div>
             <motion.button
               whileTap={{ scale: 0.97 }}
@@ -262,18 +276,15 @@ export default function SplashAndOnboarding() {
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-bold">
-                  {authTab === 'signup' ? 'Create Space' : 'Welcome Back'}
+                <h2 className="text-2xl font-bold tracking-tight text-white">
+                  {authTab === 'signup' ? 'Create Account' : 'Welcome Back'}
                 </h2>
-                <p className="text-xs text-white/60">
+                <p className="text-xs text-white/60 mt-0.5">
                   {authTab === 'signup'
-                    ? 'Start your private couple world'
+                    ? 'Start your private couple space'
                     : 'Sign in to connect with your partner'}
                 </p>
               </div>
-              <span className="text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30">
-                Public Edition
-              </span>
             </div>
 
             {/* Auth Mode Tabs */}
@@ -496,14 +507,14 @@ export default function SplashAndOnboarding() {
               {authBusy ? 'Connecting…' : 'Continue with Google'}
             </button>
 
-            {/* Quick Guest / Demo Preview */}
+            {/* Quick Guest Preview */}
             <div className="pt-2 text-center border-t border-white/10">
               <button
                 type="button"
                 onClick={handleDemoEnter}
-                className="text-xs text-rose-glow/90 hover:text-rose-glow flex items-center justify-center gap-1.5 mx-auto py-1"
+                className="text-xs text-white/50 hover:text-white/85 transition-colors mx-auto py-1"
               >
-                <Sparkles className="h-3 w-3" /> Explore App in Demo Mode
+                Continue without account (Local Preview)
               </button>
             </div>
           </motion.div>
@@ -519,26 +530,27 @@ export default function SplashAndOnboarding() {
             className="relative z-10 w-full max-w-md glass rounded-[32px] p-7 shadow-glass space-y-4"
           >
             <div>
-              <h2 className="text-2xl font-bold">Customize Your Profile</h2>
-              <p className="text-xs text-white/60 mt-1">Set how your partner sees you in ONLYUS.</p>
+              <h2 className="text-2xl font-bold tracking-tight">Customize Your Profile</h2>
+              <p className="text-xs text-white/60 mt-1">Design how your partner sees you in ONLYUS.</p>
             </div>
 
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Avatar Icon</label>
-              <div className="flex gap-2 flex-wrap">
-                {['💖', '🌸', '✨', '🖤', '🌙', '🦋', '🌹', '🧸'].map((em) => (
-                  <button
-                    type="button"
-                    key={em}
-                    onClick={() => setEmojiInput(em)}
-                    className={`h-10 w-10 rounded-2xl text-xl flex items-center justify-center transition-transform ${
-                      emojiInput === em ? 'bg-white/20 scale-110 border border-rose-glow' : 'glass'
-                    }`}
-                  >
-                    {em}
-                  </button>
-                ))}
+            <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+              <img
+                src={avatarPathInput}
+                alt="Your character"
+                className="h-16 w-16 rounded-full object-cover border border-white/25 shadow-lg shrink-0"
+              />
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-semibold text-white">Your Snap Character</div>
+                <p className="text-[11px] text-white/55 mt-0.5">Customize face, hair, outfit &amp; aura</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setAvatarStudioOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold shadow-glow-pink shrink-0 min-h-[38px]"
+              >
+                Customize
+              </button>
             </div>
 
             <div>
@@ -745,13 +757,22 @@ export default function SplashAndOnboarding() {
               whileTap={{ scale: 0.97 }}
               type="button"
               onClick={completeOnboarding}
-              className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink"
+              className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink min-h-[48px]"
             >
-              Enter ONLYUS ❤️
+              Enter ONLYUS
             </motion.button>
           </motion.div>
         )}
       </AnimatePresence>
+
+      <AvatarStudioModal
+        open={avatarStudioOpen}
+        onClose={() => setAvatarStudioOpen(false)}
+        onApply={(dataUrl, accentColor) => {
+          setAvatarPathInput(dataUrl);
+          setAccentInput(accentColor);
+        }}
+      />
     </div>
   );
 }
