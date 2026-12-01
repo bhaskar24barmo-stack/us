@@ -61,6 +61,9 @@ describe('Design System & Theme Parity', () => {
     expect(resolveThemeMode('dark')).toBe('dark');
     expect(resolveThemeMode('cream')).toBe('cream');
     expect(resolveThemeMode('light')).toBe('cream');
+    expect(resolveThemeMode('rose')).toBe('rose');
+    expect(resolveThemeMode('ocean')).toBe('ocean');
+    expect(resolveThemeMode('emerald')).toBe('emerald');
     expect(resolveThemeMode(undefined)).toBe('dark');
 
     mockMatchMedia(true, false);

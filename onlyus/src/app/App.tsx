@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import BottomNav from '@/components/BottomNav';
+import CommandPalette from '@/components/CommandPalette';
 import ConfettiBurst from '@/components/ConfettiBurst';
 import DesktopSidebar from '@/components/DesktopSidebar';
 import FloatingHearts from '@/components/FloatingHearts';
@@ -59,13 +60,19 @@ function RouteLoader() {
   );
 }
 
-function AppRoutes({ onOpenNotifications }: { onOpenNotifications: () => void }) {
+function AppRoutes({
+  onOpenNotifications,
+  onOpenCommandPalette,
+}: {
+  onOpenNotifications: () => void;
+  onOpenCommandPalette: () => void;
+}) {
   const location = useLocation();
   const hideNav = location.pathname === '/camera' || location.pathname === '/chats';
 
   return (
     <div className="flex h-full w-full overflow-hidden">
-      <DesktopSidebar />
+      <DesktopSidebar onOpenCommandPalette={onOpenCommandPalette} />
       <div className="relative flex-1 min-w-0 h-full overflow-hidden">
         <main className="relative z-10 h-full w-full overflow-hidden">
           <PageTransition>
@@ -102,8 +109,30 @@ function AppRoutes({ onOpenNotifications }: { onOpenNotifications: () => void })
 }
 
 export default function App() {
-  const { currentUserRole, onboarded, pairCode, conversationId, settings } = useAppStore();
+  const { currentUserRole, onboarded, pairCode, conversationId, settings, profiles, messages } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  const activeRole = currentUserRole ?? 'me';
+  const myId = profiles[activeRole]?.id;
+  const unreadChats = messages.filter((m) => m.sender_id !== myId && !m.read_at && !m.deleted_at).length;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = unreadChats > 0 ? `(${unreadChats}) ONLYUS` : 'ONLYUS';
+    }
+  }, [unreadChats]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     const mode = settings.themeMode ?? 'dark';
@@ -264,17 +293,17 @@ export default function App() {
 
   const wallpaperBg =
     settings.wallpaper === 'nebula'
-      ? 'bg-[radial-gradient(circle_at_30%_20%,rgba(139,92,246,0.22),transparent_50%),radial-gradient(circle_at_80%_80%,rgba(255,77,141,0.18),transparent_50%)]'
+      ? 'bg-[radial-gradient(circle_at_30%_20%,rgba(139,92,246,0.16),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(225,29,72,0.12),transparent_55%)] bg-[var(--surface-canvas)]'
       : settings.wallpaper === 'minimal'
-      ? ''
-      : 'bg-midnight-radial';
+      ? 'bg-[var(--surface-canvas)]'
+      : 'bg-editorial-canvas';
 
   return (
     <MotionConfig reducedMotion={settings.reducedMotionOverride ? 'always' : 'user'}>
       <BrowserRouter>
         <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)] md:p-4">
           <div
-            className={`relative h-full w-full max-w-[1360px] md:h-[calc(100dvh-2rem)] md:rounded-[28px] md:border md:border-[var(--glass-border)] md:shadow-[0_28px_90px_rgba(0,0,0,0.8)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
+            className={`relative h-full w-full max-w-[1360px] md:h-[calc(100dvh-2rem)] md:rounded-[28px] md:border md:border-[var(--border-subtle)] md:shadow-[0_28px_90px_rgba(0,0,0,0.45)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
           >
             {!currentUserRole || !onboarded ? (
               <SplashAndOnboarding />
@@ -292,8 +321,12 @@ export default function App() {
                     <ActiveCallOverlay />
                   </Suspense>
                   <MediaViewerModal />
+                  <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
                   <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} />
-                  <AppRoutes onOpenNotifications={() => setNotifOpen(true)} />
+                  <AppRoutes
+                    onOpenNotifications={() => setNotifOpen(true)}
+                    onOpenCommandPalette={() => setCmdOpen(true)}
+                  />
                 </div>
               </LockGate>
             )}

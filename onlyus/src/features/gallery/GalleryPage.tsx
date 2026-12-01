@@ -122,88 +122,90 @@ export default function GalleryPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
+    <div className="h-full overflow-y-auto px-4 md:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10 no-scrollbar">
+      <div className="max-w-5xl mx-auto space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold bg-love-gradient bg-clip-text text-transparent">
+          <h1 className="text-3xl font-serif-love text-[var(--text-primary)] leading-none">
             {COPY.memories.title}
           </h1>
-          <p className="text-xs text-white/60">{COPY.memories.subtitle}</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">{COPY.memories.subtitle}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => navigate('/camera')}
             aria-label="Open Camera"
-            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-rose-glow hover:border-rose-glow/50 transition-colors"
+            className="min-h-[42px] min-w-[42px] h-10 w-10 rounded-xl surface-card flex items-center justify-center text-[var(--accent-primary)] hover:border-[var(--border-strong)] transition-colors"
           >
-            <Camera className="h-5 w-5" />
+            <Camera className="h-4 w-4" />
           </button>
           <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="min-h-[44px] px-4 py-2 rounded-2xl bg-love-gradient text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink text-white"
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-love-gradient text-xs font-semibold flex items-center gap-1.5 text-white"
           >
             <ImagePlus className="h-4 w-4" /> {COPY.actions.add}
           </button>
         </div>
       </div>
 
-      {/* On This Day Throwback Card */}
-      {onThisDayItem && !query && filter === 'all' && (
-        <Card
-          variant="glow"
-          interactive
-          onClick={() => {
-            if (onThisDayItem.messageId) openMediaViewer(onThisDayItem.messageId);
-          }}
-          className="p-3 bg-gradient-to-r from-violet-600/20 via-pink-600/20 to-rose-600/20 border-rose-500/30 flex items-center gap-3 cursor-pointer"
-        >
-          <div className="h-12 w-12 rounded-xl overflow-hidden shrink-0 border border-white/20">
-            {onThisDayItem.type === 'video' ? (
-              <video src={onThisDayItem.url} className="h-full w-full object-cover" />
-            ) : (
-              <img src={onThisDayItem.url} alt="" className="h-full w-full object-cover" />
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-soft flex items-center gap-1">
-              <Sparkles className="h-3 w-3 text-rose-glow" /> On This Day
-            </div>
-            <div className="text-xs font-bold text-white truncate">{onThisDayItem.title}</div>
-            <div className="text-[10px] text-white/60">
-              {new Date(onThisDayItem.date).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}
-            </div>
-          </div>
-          <span className="text-xs text-rose-soft font-semibold shrink-0">Relive 💕</span>
-        </Card>
-      )}
-
-      {/* Photo of the Day Hero Banner */}
-      {photoOfTheDay && !query && filter === 'all' && (
-        <Card
-          variant="glow"
-          className="relative overflow-hidden cursor-pointer p-0 group"
-          onClick={() => {
-            if (photoOfTheDay.messageId) openMediaViewer(photoOfTheDay.messageId);
-          }}
-        >
-          <div className="h-44 w-full relative">
-            <img src={photoOfTheDay.url} alt={photoOfTheDay.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent flex flex-col justify-between p-3.5">
-              <span className="self-start px-3 py-1 rounded-full bg-rose-500/80 backdrop-blur-md text-white text-[10px] font-bold flex items-center gap-1.5 shadow-glow-pink">
-                <Sparkles className="h-3 w-3" /> {COPY.memories.photoOfTheDay}
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-white truncate">{photoOfTheDay.title}</h3>
-                <p className="text-[11px] text-white/70">
-                  {new Date(photoOfTheDay.date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
-                </p>
+      {/* Spotlight Row (Side-by-side on desktop) */}
+      {(onThisDayItem || photoOfTheDay) && !query && filter === 'all' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {onThisDayItem && (
+            <Card
+              interactive
+              onClick={() => {
+                if (onThisDayItem.messageId) openMediaViewer(onThisDayItem.messageId);
+              }}
+              className="p-3.5 flex items-center gap-3.5 cursor-pointer"
+            >
+              <div className="h-16 w-16 rounded-xl overflow-hidden shrink-0 border border-[var(--border-subtle)]">
+                {onThisDayItem.type === 'video' ? (
+                  <video src={onThisDayItem.url} className="h-full w-full object-cover" />
+                ) : (
+                  <img src={onThisDayItem.url} alt="" className="h-full w-full object-cover" />
+                )}
               </div>
-            </div>
-          </div>
-        </Card>
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-primary)] flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" /> On This Day
+                </div>
+                <div className="text-sm font-semibold text-[var(--text-primary)] truncate mt-0.5">{onThisDayItem.title}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  {new Date(onThisDayItem.date).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}
+                </div>
+              </div>
+              <span className="text-xs text-[var(--accent-primary)] font-semibold shrink-0">Relive</span>
+            </Card>
+          )}
+
+          {photoOfTheDay && (
+            <Card
+              className="relative overflow-hidden cursor-pointer p-0 group min-h-[112px]"
+              onClick={() => {
+                if (photoOfTheDay.messageId) openMediaViewer(photoOfTheDay.messageId);
+              }}
+            >
+              <div className="h-40 md:h-full w-full relative">
+                <img src={photoOfTheDay.url} alt={photoOfTheDay.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent flex flex-col justify-between p-3.5">
+                  <span className="self-start px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[10px] font-semibold flex items-center gap-1.5">
+                    <Sparkles className="h-3 w-3" /> {COPY.memories.photoOfTheDay}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-white truncate">{photoOfTheDay.title}</h3>
+                    <p className="text-[11px] text-white/75">
+                      {new Date(photoOfTheDay.date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+        </div>
       )}
 
       {/* Search & Filter */}
@@ -249,11 +251,11 @@ export default function GalleryPage() {
       ) : (
         <div className="space-y-4">
           {groupedByDate.map(([date, items]) => (
-            <div key={date} className="space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50 px-1">
+            <div key={date} className="space-y-2.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">
                 {new Date(date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {items.map((item) => (
                   <motion.div
                     key={item.id}
@@ -318,6 +320,7 @@ export default function GalleryPage() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

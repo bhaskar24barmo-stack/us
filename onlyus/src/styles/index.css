@@ -5,60 +5,114 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --bg-outer: #030006;
-  --bg-primary: #080310;
-  --bg-secondary: #120722;
-  --text-primary: #ffffff;
-  --text-muted: rgba(255, 255, 255, 0.65);
+  --bg-outer: #070709;
+  --bg-primary: #0d0d11;
+  --bg-secondary: #14141a;
+  --surface-canvas: #0d0d11;
+  --surface-card: rgba(24, 24, 30, 0.78);
+  --surface-elevated: rgba(32, 32, 40, 0.88);
+  --surface-sunken: rgba(10, 10, 14, 0.72);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f6f4f0;
+  --text-secondary: rgba(246, 244, 240, 0.74);
+  --text-muted: rgba(246, 244, 240, 0.52);
   --text-danger: #fda4af;
-  --glass-bg: rgba(255, 255, 255, 0.05);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-highlight: rgba(255, 255, 255, 0.18);
+  --accent-primary: #e11d48;
+  --accent-soft: rgba(225, 29, 72, 0.14);
+  --glass-bg: rgba(24, 24, 30, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.11);
+  --card-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 [data-theme="cream"],
 [data-theme="light"] {
-  --bg-outer: #f2ebe1;
+  --bg-outer: #ece4d8;
   --bg-primary: #faf6f0;
-  --bg-secondary: #f4ede4;
-  --text-primary: #241a24;
-  --text-muted: rgba(36, 26, 36, 0.68);
+  --bg-secondary: #f2ebe1;
+  --surface-canvas: #faf6f0;
+  --surface-card: rgba(255, 253, 249, 0.92);
+  --surface-elevated: #ffffff;
+  --surface-sunken: rgba(236, 228, 216, 0.55);
+  --border-subtle: rgba(120, 96, 82, 0.14);
+  --border-strong: rgba(120, 96, 82, 0.25);
+  --text-primary: #21181c;
+  --text-secondary: rgba(33, 24, 28, 0.74);
+  --text-muted: rgba(33, 24, 28, 0.54);
   --text-danger: #be123c;
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(180, 150, 130, 0.22);
+  --accent-primary: #be123c;
+  --accent-soft: rgba(190, 18, 60, 0.1);
+  --glass-bg: rgba(255, 253, 249, 0.92);
+  --glass-border: rgba(120, 96, 82, 0.15);
+  --glass-highlight: rgba(255, 255, 255, 0.8);
+  --card-shadow: 0 8px 24px -10px rgba(72, 52, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 [data-theme="rose"] {
-  --bg-outer: #0c0308;
-  --bg-primary: #150710;
-  --bg-secondary: #240c1b;
+  --bg-outer: #0d0509;
+  --bg-primary: #160910;
+  --bg-secondary: #220e19;
+  --surface-canvas: #160910;
+  --surface-card: rgba(36, 15, 27, 0.8);
+  --surface-elevated: rgba(48, 20, 36, 0.9);
+  --surface-sunken: rgba(15, 6, 11, 0.74);
+  --border-subtle: rgba(251, 113, 133, 0.14);
+  --border-strong: rgba(251, 113, 133, 0.26);
   --text-primary: #fff5f8;
-  --text-muted: rgba(255, 228, 236, 0.68);
+  --text-secondary: rgba(255, 232, 240, 0.76);
+  --text-muted: rgba(255, 224, 235, 0.54);
   --text-danger: #fda4af;
-  --glass-bg: rgba(255, 190, 215, 0.06);
-  --glass-border: rgba(251, 113, 133, 0.22);
+  --accent-primary: #fb7185;
+  --accent-soft: rgba(251, 113, 133, 0.15);
+  --glass-bg: rgba(36, 15, 27, 0.8);
+  --glass-border: rgba(251, 113, 133, 0.16);
+  --glass-highlight: rgba(255, 220, 232, 0.12);
+  --card-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 220, 232, 0.08);
 }
 
 [data-theme="ocean"] {
-  --bg-outer: #030811;
-  --bg-primary: #06111d;
-  --bg-secondary: #0c1d30;
-  --text-primary: #f0f9ff;
-  --text-muted: rgba(224, 242, 254, 0.68);
+  --bg-outer: #040911;
+  --bg-primary: #07111d;
+  --bg-secondary: #0c1b2e;
+  --surface-canvas: #07111d;
+  --surface-card: rgba(14, 29, 48, 0.82);
+  --surface-elevated: rgba(20, 39, 64, 0.9);
+  --surface-sunken: rgba(5, 11, 20, 0.74);
+  --border-subtle: rgba(125, 211, 252, 0.13);
+  --border-strong: rgba(125, 211, 252, 0.24);
+  --text-primary: #f1f7fc;
+  --text-secondary: rgba(226, 241, 252, 0.75);
+  --text-muted: rgba(203, 226, 245, 0.54);
   --text-danger: #fda4af;
-  --glass-bg: rgba(56, 189, 248, 0.055);
-  --glass-border: rgba(125, 211, 252, 0.18);
+  --accent-primary: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --glass-bg: rgba(14, 29, 48, 0.82);
+  --glass-border: rgba(125, 211, 252, 0.15);
+  --glass-highlight: rgba(224, 242, 254, 0.1);
+  --card-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(224, 242, 254, 0.08);
 }
 
 [data-theme="emerald"] {
-  --bg-outer: #020a07;
-  --bg-primary: #05140e;
-  --bg-secondary: #0a2219;
-  --text-primary: #ecfdf5;
-  --text-muted: rgba(209, 250, 229, 0.68);
+  --bg-outer: #030a07;
+  --bg-primary: #06130d;
+  --bg-secondary: #0c2117;
+  --surface-canvas: #06130d;
+  --surface-card: rgba(13, 34, 24, 0.82);
+  --surface-elevated: rgba(18, 46, 33, 0.9);
+  --surface-sunken: rgba(4, 12, 8, 0.74);
+  --border-subtle: rgba(110, 231, 183, 0.13);
+  --border-strong: rgba(110, 231, 183, 0.24);
+  --text-primary: #effaf5;
+  --text-secondary: rgba(214, 247, 232, 0.75);
+  --text-muted: rgba(190, 234, 214, 0.54);
   --text-danger: #fda4af;
-  --glass-bg: rgba(52, 211, 153, 0.055);
-  --glass-border: rgba(110, 231, 183, 0.18);
+  --accent-primary: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --glass-bg: rgba(13, 34, 24, 0.82);
+  --glass-border: rgba(110, 231, 183, 0.15);
+  --glass-highlight: rgba(209, 250, 229, 0.1);
+  --card-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(209, 250, 229, 0.08);
 }
 
 html, body, #root {
@@ -110,32 +164,62 @@ input, textarea, select {
 }
 
 .glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
+  background: var(--surface-card);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, background-color 0.22s ease;
 }
 
 .glass:hover {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--border-strong);
 }
 
 .glass-premium {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: var(--surface-elevated);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--card-shadow);
 }
 
 .glass-strong {
-  background: rgba(16, 7, 30, 0.88);
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 16px 40px rgba(0, 0, 0, 0.55);
+  background: var(--surface-elevated);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--card-shadow);
+}
+
+.surface-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.surface-sunken {
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.ink-primary {
+  color: var(--text-primary);
+}
+
+.ink-secondary {
+  color: var(--text-secondary);
+}
+
+.ink-muted {
+  color: var(--text-muted);
+}
+
+.bg-editorial-canvas {
+  background:
+    radial-gradient(ellipse 80% 55% at 15% -5%, var(--accent-soft), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 90% 105%, rgba(148, 163, 184, 0.06), transparent 60%),
+    var(--surface-canvas);
 }
 
 /* 3D Depth Card effect */
@@ -402,7 +486,7 @@ input, textarea, select {
 }
 
 .font-serif-love {
-  font-family: 'Playfair Display', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+  font-family: 'Instrument Serif', Georgia, serif;
   font-feature-settings: 'liga' 1, 'kern' 1;
 }
 

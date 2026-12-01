@@ -14,18 +14,18 @@ export function Card({
   className = '',
   ...props
 }: CardProps) {
-  const baseClasses = 'rounded-[26px] p-5 transition-all duration-200 overflow-hidden';
+  const baseClasses = 'rounded-[24px] p-5 transition-all duration-200 overflow-hidden';
 
   const variantClasses = {
-    glass: 'glass border border-[var(--glass-border)] shadow-sm',
-    solid: 'glass-strong border border-[var(--glass-border)] shadow-lg',
-    glow: 'glass border border-rose-500/35 shadow-glow-pink',
+    glass: 'glass border border-[var(--border-subtle)]',
+    solid: 'glass-strong border border-[var(--border-strong)]',
+    glow: 'glass-premium border border-rose-500/35',
   }[variant];
 
   return (
     <motion.div
-      whileHover={interactive ? { scale: 1.01 } : undefined}
-      whileTap={interactive ? { scale: 0.985 } : undefined}
+      whileHover={interactive ? { y: -2 } : undefined}
+      whileTap={interactive ? { scale: 0.99 } : undefined}
       className={`${baseClasses} ${variantClasses} ${className}`}
       {...props}
     >

@@ -20,6 +20,7 @@ import {
   Loader2,
   Mic,
   Music,
+  PanelRight,
   Phone,
   Pin,
   Play,
@@ -159,12 +160,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const [doubleTapHeartId, setDoubleTapHeartId] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [pollQ, setPollQ] = useState('What should we do tonight?');
-  const [pollOpt1, setPollOpt1] = useState('Movie & snacks 🍿');
-  const [pollOpt2, setPollOpt2] = useState('Late night drive 🚗');
+  const [pollOpt1, setPollOpt1] = useState('Movie & snacks');
+  const [pollOpt2, setPollOpt2] = useState('Late night drive');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [whisperMode, setWhisperMode] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [livePartnerTyping, setLivePartnerTyping] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [dragOver, setDragOver] = useState(false);
 
   const presenceRef = useRef<OpenPresenceClient | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -246,6 +249,15 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
   const pinnedMessage = useMemo(
     () => messages.find((m) => m.pinned_at && !m.deleted_at) ?? null,
+    [messages]
+  );
+
+  const sharedMedia = useMemo(
+    () =>
+      messages
+        .filter((m) => !m.deleted_at && m.media && (m.kind === 'image' || m.kind === 'video'))
+        .slice(-6)
+        .reverse(),
     [messages]
   );
 
@@ -366,14 +378,28 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     setPickerOpen(false);
   }
 
-  function handleFileAttach(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function attachMediaFile(file: File) {
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) return;
     if (pendingAttachment) URL.revokeObjectURL(pendingAttachment.url);
     const url = URL.createObjectURL(file);
     const isVideo = file.type.startsWith('video/');
-    setPendingAttachment({ file, url, type: isVideo ? 'video' : 'image', name: file.name });
+    setPendingAttachment({ file, url, type: isVideo ? 'video' : 'image', name: file.name || 'Dropped media' });
+  }
+
+  function handleFileAttach(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    attachMediaFile(file);
     e.target.value = '';
+  }
+
+  function handlePaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    const item = Array.from(e.clipboardData?.items || []).find((it) => it.type.startsWith('image/'));
+    const file = item?.getAsFile();
+    if (file) {
+      e.preventDefault();
+      attachMediaFile(file);
+    }
   }
 
   function handleListScroll() {
@@ -397,9 +423,32 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       : 'from-[#ff4d8d] to-[#8b5cf6]';
 
   return (
-    <div className="flex flex-col h-full relative select-none bg-gradient-to-b from-[#0d0718] via-[#090412] to-[#05020a]">
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        const file = e.dataTransfer?.files?.[0];
+        if (file) attachMediaFile(file);
+      }}
+      className="flex h-full relative select-none bg-[var(--surface-canvas)] overflow-hidden"
+    >
+      {dragOver && (
+        <div className="pointer-events-none fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-center justify-center">
+          <div className="surface-card rounded-2xl px-6 py-4 border border-[var(--accent-primary)] text-sm font-semibold text-[var(--text-primary)]">
+            Drop photo or video to attach
+          </div>
+        </div>
+      )}
+
+      {/* Main Conversation Column */}
+      <div className="flex flex-col flex-1 min-w-0 h-full relative">
       {/* Header */}
-      <header className="glass-strong sticky top-0 z-20 px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 border-b border-white/10">
+      <header className="surface-card sticky top-0 z-20 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 border-x-0 border-t-0 rounded-none">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
@@ -503,6 +552,20 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 {unreadNotifs}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInspectorOpen((v) => !v)}
+            aria-label="Toggle thread details"
+            title="Thread details"
+            className={`hidden xl:flex h-9 w-9 rounded-full items-center justify-center transition-colors ${
+              inspectorOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'bg-white/10 hover:bg-white/20 text-white/75 hover:text-white'
+            }`}
+          >
+            <PanelRight className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -1310,7 +1373,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               <button
                 type="button"
                 onClick={() => {
-                  sendMessage({ kind: 'love_note', body: 'Thinking of you right now 💖' });
+                  sendMessage({ kind: 'love_note', body: 'Thinking of you right now' });
                   setStormKey((k) => k + 1);
                   setActionsOpen(false);
                 }}
@@ -1428,21 +1491,22 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={whisperMode ? 'Send a secret whisper…' : 'Send a chat…'}
-              className="flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-white/40 min-w-0"
+              onPaste={handlePaste}
+              placeholder={whisperMode ? 'Send a secret whisper...' : 'Send a message... (Paste image or drop file)'}
+              className="flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-white/40 min-w-0 !border-0 !bg-transparent"
             />
 
             {(whisperMode || ttlSec) && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-glow/25 text-violet-200 shrink-0">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold shrink-0">
                 {whisperMode
-                  ? '🤫'
+                  ? 'Whisper'
                   : ttlSec === 86400
-                  ? '⏳24h'
+                  ? '24h'
                   : ttlSec === 604800
-                  ? '⏳7d'
+                  ? '7d'
                   : ttlSec === 2592000
-                  ? '⏳30d'
-                  : `⏳${ttlSec}s`}
+                  ? '30d'
+                  : `${ttlSec}s`}
               </span>
             )}
 
@@ -1502,6 +1566,112 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
         </div>
         )}
       </div>
+      </div>
+
+      {/* Desktop Split-Pane Thread Inspector */}
+      {inspectorOpen && (
+        <aside className="hidden xl:flex w-80 shrink-0 flex-col border-l border-[var(--border-subtle)] surface-sunken p-4 space-y-5 overflow-y-auto no-scrollbar">
+          <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-subtle)]">
+            <AvatarBubble profile={partner} size="md" showOnline />
+            <div className="min-w-0">
+              <div className="font-serif-love text-xl text-[var(--text-primary)] leading-tight truncate">
+                {partner.display_name}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {partner.status_text || (partner.online ? 'Active now' : 'Away')}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[var(--text-muted)] flex items-center gap-1.5">
+              <Pin className="h-3 w-3 text-[var(--accent-primary)]" /> Pinned Note
+            </div>
+            {pinnedMessage ? (
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById(`msg-${pinnedMessage.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+                className="w-full text-left surface-card rounded-xl p-3 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors"
+              >
+                <p className="line-clamp-3">
+                  {pinnedMessage.body || pinnedMessage.media?.caption || 'Pinned media moment'}
+                </p>
+              </button>
+            ) : (
+              <div className="surface-card rounded-xl p-3 text-xs text-[var(--text-muted)]">
+                Pin an important message in chat to keep it handy here.
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[var(--text-muted)] flex items-center gap-1.5">
+                <ImagePlus className="h-3 w-3 text-[var(--accent-primary)]" /> Shared Media
+              </span>
+              {sharedMedia.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/gallery')}
+                  className="text-[11px] text-[var(--accent-primary)] font-medium hover:underline"
+                >
+                  All
+                </button>
+              )}
+            </div>
+            {sharedMedia.length === 0 ? (
+              <div className="surface-card rounded-xl p-3 text-xs text-[var(--text-muted)]">
+                Photos &amp; videos shared in this thread appear here.
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5">
+                {sharedMedia.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => openMediaViewer(m.id)}
+                    className="aspect-square rounded-lg overflow-hidden surface-card hover:opacity-90 transition-opacity"
+                  >
+                    {m.kind === 'video' ? (
+                      <video src={m.media!.url} className="h-full w-full object-cover" muted />
+                    ) : (
+                      <img src={m.media!.url} alt={m.media?.caption || 'Shared photo'} className="h-full w-full object-cover" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[var(--text-muted)] flex items-center gap-1.5">
+              <Timer className="h-3 w-3 text-[var(--accent-primary)]" /> Disappearing Timer
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { label: 'Off', val: null },
+                { label: '24h', val: 86400 },
+                { label: '7d', val: 604800 },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setTtlSec(opt.val)}
+                  className={`py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                    ttlSec === opt.val
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--text-primary)]'
+                      : 'surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+      )}
 
       {/* Snapchat Fullscreen Snap Viewer */}
       <SnapViewModal

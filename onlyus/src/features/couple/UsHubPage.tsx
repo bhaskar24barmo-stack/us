@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalendarHeart, CheckSquare, BookHeart, Sparkles, Heart, Clock, Calendar, StickyNote, Share2, Copy, Check, Mail, Gem } from 'lucide-react';
+import ConnectionRhythm from '@/components/ConnectionRhythm';
 import { Card } from '@/design-system/Card';
 import { useAppStore } from '@/stores/useAppStore';
 import { COPY } from '@/copy';
@@ -79,22 +80,24 @@ export default function UsHubPage() {
       </div>
 
       {/* Hero Relationship Badge */}
-      <Card variant="glow" className="space-y-3 bg-gradient-to-br from-rose-500/15 to-violet-500/15">
+      <Card variant="glow" className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-soft flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-rose-glow" /> Our Journey
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)] flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5" /> Our Journey
           </span>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-white/80">
+          <span className="text-xs px-2.5 py-0.5 rounded-full surface-sunken text-[var(--text-secondary)] tabular-nums">
             {world.streakDays || 1} Days In Love
           </span>
         </div>
-        <div className="text-lg font-bold text-white leading-snug">
+        <div className="font-serif-love text-2xl text-[var(--text-primary)] leading-snug">
           Shared life with {partner.display_name}
         </div>
-        <p className="text-xs text-white/70 italic">
-          "{world.dailyRomanticMessage || 'Every moment with you is my favorite memory.'}"
+        <p className="text-xs text-[var(--text-muted)] italic">
+          &ldquo;{world.dailyRomanticMessage || 'Every moment with you is my favorite memory.'}&rdquo;
         </p>
       </Card>
+
+      <ConnectionRhythm />
 
       {/* Couple Pairing Card */}
       <Card className="space-y-3 border-rose-glow/30 bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10">

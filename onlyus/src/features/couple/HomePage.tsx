@@ -57,6 +57,21 @@ export default function HomePage() {
     celebrateStreak,
   } = useAppStore();
 
+  const nextCountdown = useMemo(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem('onlyus.countdowns.v1') || '[]') as Array<{
+        title: string;
+        target_at: string;
+      }>;
+      const upcoming = [...list].sort(
+        (a, b) => new Date(a.target_at).getTime() - new Date(b.target_at).getTime()
+      );
+      return upcoming[0] ?? null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
@@ -239,16 +254,16 @@ export default function HomePage() {
           <div className="relative flex -space-x-3 shrink-0">
             <AvatarBubble profile={me} size="md" />
             <AvatarBubble profile={partner} size="md" showOnline />
-            <span className="absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-full bg-ink-900 border border-white/25 flex items-center justify-center text-white/80 group-hover:text-white group-hover:border-rose-400 transition-colors shadow">
+            <span className="absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-full surface-card border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors shadow">
               <Pencil className="h-2.5 w-2.5" />
             </span>
           </div>
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-white">
-              {t('app.name')}
+            <h1 className="text-2xl font-serif-love tracking-tight text-[var(--text-primary)] leading-none">
+              {me.display_name} <span className="italic text-[var(--accent-primary)]">&amp;</span> {partner.display_name}
             </h1>
-            <p className="text-xs text-white/60 truncate">
-              {me.display_name} &amp; {partner.display_name}
+            <p className="text-xs text-[var(--text-muted)] truncate mt-1">
+              {t('app.name')} &middot; Private Space
             </p>
           </div>
         </button>
@@ -257,354 +272,371 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => navigate('/calls')}
-            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-white/80 hover:text-white transition-colors"
-            title="Romantic Calls"
+            className="min-h-[42px] min-w-[42px] h-10 w-10 rounded-xl surface-card flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            title="Voice & Video Calls"
             aria-label="Calls"
           >
-            <Phone className="h-5 w-5 text-emerald-400" />
+            <Phone className="h-4 w-4 text-emerald-400" />
           </button>
           <button
             type="button"
             onClick={() => navigate('/camera')}
-            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-white/80 hover:text-white transition-colors"
-            title="Couple Snaps"
+            className="min-h-[42px] min-w-[42px] h-10 w-10 rounded-xl surface-card flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            title="Camera Snap"
             aria-label="Camera"
           >
-            <Camera className="h-5 w-5 text-rose-glow" />
+            <Camera className="h-4 w-4 text-[var(--accent-primary)]" />
           </button>
           <button
             type="button"
             onClick={celebrateStreak}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl glass border border-amber-400/30 flex items-center gap-1.5 text-xs font-semibold text-amber-200"
+            className="min-h-[42px] px-3 py-1.5 rounded-xl surface-card flex items-center gap-1.5 text-xs font-semibold text-amber-400 tabular-nums"
           >
-            <Flame className="h-4 w-4 text-amber-400 fill-amber-400" />
+            <Flame className="h-4 w-4 fill-amber-400" />
             <span>{world.streakDays}d</span>
           </button>
         </div>
       </div>
 
-      {/* Days Together Hero Card */}
-      <TiltCard className="glass-premium rounded-[28px] p-5 sm:p-6 bg-love-gradient-soft border border-white/15 shadow-2xl space-y-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <div className="text-[11px] uppercase tracking-[0.14em] text-rose-soft font-semibold flex items-center gap-1.5">
-              <Heart className="h-3.5 w-3.5 text-rose-glow fill-rose-glow" /> Days Together
-            </div>
-            <div className="text-4xl font-extrabold tracking-tight tabular-nums mt-1.5 text-white">
-              {daysTogether} <span className="text-lg font-medium text-white/60">days</span>
-            </div>
-            <p className="text-xs text-white/55 mt-1 font-medium">
-              Since {new Date(world.anniversaryDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={handleMissingYou}
-              className="px-3.5 py-2.5 rounded-2xl bg-white/8 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors min-h-[44px]"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-rose-soft" />
-              <span>Miss You</span>
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={handleThinkingOfYou}
-              className="px-4 py-2.5 rounded-2xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 shadow-glow-pink min-h-[44px]"
-            >
-              {pingSent ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>Sent</span>
-                </>
-              ) : (
-                <>
-                  <Heart className="h-4 w-4 fill-white" />
-                  <span>Send Pulse</span>
-                </>
-              )}
-            </motion.button>
-          </div>
-        </div>
-
-        {/* Partner Mood & Battery Care Status */}
-        <div className="rounded-2xl bg-black/25 border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-wider text-white/50">
-              {partner.display_name}&apos;s Status
-            </div>
-            <div className="text-xs font-medium truncate mt-0.5 text-white/90">
-              {partner.status_text || 'Connected'}
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {partnerCare.battery !== null ? (
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-white/10 text-white/85 flex items-center gap-1 font-medium border border-white/10 tabular-nums">
-                {partnerCare.charging ? (
-                  <BatteryCharging className="h-3 w-3 text-emerald-300" />
-                ) : (
-                  <Battery className="h-3 w-3 text-rose-soft" />
-                )}
-                {partnerCare.charging ? `${partnerCare.battery}% Charging` : `${partnerCare.battery}%`}
-              </span>
-            ) : null}
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-white/10 text-white/80 font-medium">
-              {partnerCare.online || partner.online ? 'Online' : 'Away'}
-            </span>
-          </div>
-        </div>
-      </TiltCard>
-
-      {/* Partner Battery Care Alert */}
-      {partnerCare.battery !== null && partnerCare.battery <= 20 && !partnerCare.charging && (
-        <motion.div
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-3xl bg-amber-500/15 border border-amber-400/40 p-3.5 flex items-center justify-between gap-3 shadow-glow-amber"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-full bg-amber-400/20 flex items-center justify-center shrink-0">
-              <Battery className="h-5 w-5 text-amber-400 animate-pulse" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-amber-200 truncate">
-                {partner.display_name}&apos;s battery is low ({partnerCare.battery}%)
+      {/* Responsive Desktop Bento Grid (single column on mobile, asymmetric 12-col on lg+) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Primary Column */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Days Together Hero Card */}
+          <TiltCard className="surface-card rounded-[24px] p-5 sm:p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)] font-semibold flex items-center gap-1.5">
+                  <Heart className="h-3.5 w-3.5 text-[var(--accent-primary)] fill-[var(--accent-primary)]" /> Days Together
+                </div>
+                <div className="text-5xl font-serif-love tracking-tight tabular-nums mt-1.5 text-[var(--text-primary)] leading-none">
+                  {daysTogether} <span className="text-xl italic font-normal text-[var(--text-muted)]">days</span>
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mt-2 font-medium">
+                  Since {new Date(world.anniversaryDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                </p>
               </div>
-              <p className="text-[10px] text-white/70 truncate">
-                Remind their phone to charge to stay connected
-              </p>
+
+              <div className="flex items-center gap-2">
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  type="button"
+                  onClick={handleMissingYou}
+                  className="px-3.5 py-2 rounded-xl surface-sunken hover:border-[var(--border-strong)] text-[var(--text-primary)] text-xs font-semibold flex items-center gap-1.5 transition-colors min-h-[42px]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <span>Miss You</span>
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  type="button"
+                  onClick={handleThinkingOfYou}
+                  className="px-4 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 min-h-[42px]"
+                >
+                  {pingSent ? (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>Sent</span>
+                    </>
+                  ) : (
+                    <>
+                      <Heart className="h-4 w-4 fill-white" />
+                      <span>Send Pulse</span>
+                    </>
+                  )}
+                </motion.button>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              triggerHeartbeatHaptic();
-              playSoftChime('send');
-              useAppStore.getState().sendMessage({
-                kind: 'text',
-                body: `Quick reminder: your battery is at ${partnerCare.battery}%. Plug in when you can.`,
-              });
-              setPingSent(true);
-              setTimeout(() => setPingSent(false), 2000);
-            }}
-            className="shrink-0 px-3 py-1.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-ink-950 text-xs font-bold shadow-md shadow-amber-400/20 active:scale-95 transition-transform flex items-center gap-1"
-          >
-            Remind <Zap className="h-3.5 w-3.5" />
-          </button>
-        </motion.div>
-      )}
 
-      {/* Heartbeat Touch Banner */}
-      <button
-        type="button"
-        onClick={() => setTouchModalOpen(true)}
-        className="w-full glass rounded-3xl p-4 border border-rose-glow/30 flex items-center justify-between gap-3 text-left hover:border-rose-glow/60 transition-all bg-gradient-to-r from-rose-500/10 via-transparent to-violet-500/10 shadow-glass"
-      >
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-love-gradient flex items-center justify-center text-xl shadow-glow-pink shrink-0">
-            <Radio className="h-5 w-5 text-white animate-pulse" />
-          </div>
-          <div>
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              Simultaneous Heartbeat Touch
+            {/* Partner Mood & Battery Care Status */}
+            <div className="rounded-xl surface-sunken px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {partner.display_name}&apos;s Status
+                </div>
+                <div className="text-xs font-medium truncate mt-0.5 text-[var(--text-primary)]">
+                  {partner.status_text || 'Connected'}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {partnerCare.battery !== null ? (
+                  <span className="text-[10px] px-2.5 py-0.5 rounded-full surface-card text-[var(--text-secondary)] flex items-center gap-1 font-medium tabular-nums">
+                    {partnerCare.charging ? (
+                      <BatteryCharging className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Battery className="h-3 w-3 text-[var(--accent-primary)]" />
+                    )}
+                    {partnerCare.charging ? `${partnerCare.battery}% Charging` : `${partnerCare.battery}%`}
+                  </span>
+                ) : null}
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full surface-card text-[var(--text-secondary)] font-medium flex items-center gap-1.5">
+                  <span className={`h-1.5 w-1.5 rounded-full ${partnerCare.online || partner.online ? 'bg-emerald-400' : 'bg-zinc-400'}`} />
+                  {partnerCare.online || partner.online ? 'Online' : 'Away'}
+                </span>
+              </div>
             </div>
-            <p className="text-[11px] text-white/60">
-              Hold the screen together to feel each other&apos;s pulse in real-time
-            </p>
-          </div>
-        </div>
-        <span className="px-3 py-1 rounded-xl bg-white/10 text-[10px] font-semibold text-rose-soft">
-          Touch →
-        </span>
-      </button>
+          </TiltCard>
 
-      {/* Quick Navigation Actions */}
-      <div className="grid grid-cols-4 gap-3">
-        <motion.button
-          whileHover={{ y: -3, scale: 1.02 }}
-          whileTap={{ scale: 0.94 }}
-          type="button"
-          onClick={() => navigate('/chats')}
-          className="relative glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-rose-glow/50 transition-all shadow-lg border border-white/10"
-        >
-          <MessageCircleHeart className="h-6 w-6 text-rose-400 drop-shadow-[0_2px_8px_rgba(251,113,133,0.5)]" />
-          <span className="text-[11px] font-semibold text-white/90">Chat</span>
-          {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-2 h-4 min-w-[16px] px-1 rounded-full bg-rose-glow text-[10px] font-bold flex items-center justify-center shadow-glow-pink">
-              {unreadCount}
-            </span>
-          )}
-        </motion.button>
-        <motion.button
-          whileHover={{ y: -3, scale: 1.02 }}
-          whileTap={{ scale: 0.94 }}
-          type="button"
-          onClick={() => navigate('/camera')}
-          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-violet-400/50 transition-all shadow-lg border border-white/10"
-        >
-          <Camera className="h-6 w-6 text-violet-400 drop-shadow-[0_2px_8px_rgba(167,139,250,0.5)]" />
-          <span className="text-[11px] font-semibold text-white/90">Camera</span>
-        </motion.button>
-        <motion.button
-          whileHover={{ y: -3, scale: 1.02 }}
-          whileTap={{ scale: 0.94 }}
-          type="button"
-          onClick={() => navigate('/gallery')}
-          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-sky-400/50 transition-all shadow-lg border border-white/10"
-        >
-          <Image className="h-6 w-6 text-sky-400 drop-shadow-[0_2px_8px_rgba(56,189,248,0.5)]" />
-          <span className="text-[11px] font-semibold text-white/90">Memories</span>
-        </motion.button>
-        <motion.button
-          whileHover={{ y: -3, scale: 1.02 }}
-          whileTap={{ scale: 0.94 }}
-          type="button"
-          onClick={() => navigate('/calls')}
-          className="glass rounded-2xl py-3.5 flex flex-col items-center gap-1.5 hover:border-emerald-400/50 transition-all shadow-lg border border-white/10"
-        >
-          <Phone className="h-6 w-6 text-emerald-400 drop-shadow-[0_2px_8px_rgba(52,211,153,0.5)]" />
-          <span className="text-[11px] font-semibold text-white/90">Call</span>
-        </motion.button>
-      </div>
-
-      {/* My Mood Check-in */}
-      <div className="glass rounded-3xl p-4 space-y-3 border border-white/10">
-        <div className="text-xs font-semibold uppercase tracking-wider text-white/70">Current Mood</div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {MOOD_CHOICES.map((m) => {
-            const val = `${m.emoji} ${m.label}`;
-            const active = me.status_text === val;
-            return (
+          {/* Partner Battery Care Alert */}
+          {partnerCare.battery !== null && partnerCare.battery <= 20 && !partnerCare.charging && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-9 w-9 rounded-full bg-amber-400/20 flex items-center justify-center shrink-0">
+                  <Battery className="h-5 w-5 text-amber-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-amber-300 truncate">
+                    {partner.display_name}&apos;s battery is low ({partnerCare.battery}%)
+                  </div>
+                  <p className="text-[10px] text-[var(--text-muted)] truncate">
+                    Send a gentle reminder to plug in
+                  </p>
+                </div>
+              </div>
               <button
-                key={m.label}
                 type="button"
                 onClick={() => {
-                  setMyVibe(val);
                   triggerHeartbeatHaptic();
+                  playSoftChime('send');
+                  useAppStore.getState().sendMessage({
+                    kind: 'text',
+                    body: `Quick reminder: your battery is at ${partnerCare.battery}%. Plug in when you can.`,
+                  });
+                  setPingSent(true);
+                  setTimeout(() => setPingSent(false), 2000);
                 }}
-                className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs border transition-all flex items-center gap-2 ${
-                  active
-                    ? 'bg-love-gradient text-white border-transparent shadow-glow-pink font-semibold'
-                    : 'bg-white/5 border-white/10 text-white/75 hover:text-white'
-                }`}
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-ink-950 text-xs font-bold transition-colors flex items-center gap-1"
               >
-                <RealEmoji emoji={m.emoji} size={15} />
-                <span>{m.label}</span>
+                Remind <Zap className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
-        </div>
-      </div>
+            </motion.div>
+          )}
 
-      {/* Love Spark Card */}
-      <LoveWidget />
-
-      {/* Today's Question (Locked until answered) */}
-      <div className="glass rounded-3xl p-4 space-y-3 border border-white/10">
-        <div className="flex items-center gap-2 text-xs font-semibold text-rose-soft">
-          <Sparkles className="h-4 w-4 text-rose-glow" /> Daily Couple Reflection
-        </div>
-        <p className="text-sm font-medium leading-snug">{world.dailyQuestion}</p>
-
-        {world.myAnswer ? (
-          <div className="space-y-2 text-xs">
-            <div className="rounded-2xl bg-white/5 p-3 border border-white/10">
-              <div className="text-[10px] text-rose-soft font-semibold mb-0.5">Your Answer</div>
-              <p className="text-white/90">{world.myAnswer}</p>
+          {/* Daily Couple Reflection (Locked until answered) */}
+          <div className="surface-card rounded-[24px] p-5 space-y-3">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] font-semibold text-[var(--text-muted)]">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> Daily Couple Reflection
             </div>
-            <div className="rounded-2xl bg-white/5 p-3 border border-white/10">
-              <div className="text-[10px] text-violet-300 font-semibold mb-0.5 flex items-center gap-1">
-                {partner.display_name}&apos;s Answer {!world.partnerAnswer && <Lock className="h-3 w-3" />}
-              </div>
-              {world.partnerAnswer ? (
-                <p className="text-white/90">{world.partnerAnswer}</p>
-              ) : (
-                <p className="text-white/55 text-xs flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5 shrink-0" />
-                  <span>Hidden until {partner.display_name} submits their reflection today.</span>
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSaveDailyAnswer} className="flex gap-2">
-            <input
-              value={answerDraft}
-              onChange={(e) => setAnswerDraft(e.target.value)}
-              placeholder={COPY.home.dailyAnswerPlaceholder}
-              className="flex-1 rounded-2xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs outline-none focus:border-rose-glow text-white"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              className="px-4 py-2 text-xs font-semibold shrink-0 shadow-glow-pink"
-            >
-              {COPY.actions.reveal}
-            </Button>
-          </form>
-        )}
-      </div>
+            <p className="font-serif-love text-xl leading-snug text-[var(--text-primary)]">{world.dailyQuestion}</p>
 
-      {/* Recent Memory & Couple Shortcuts */}
-      {latestPhoto && (
-        <div
-          onClick={() => navigate('/gallery')}
-          className="glass rounded-3xl overflow-hidden border border-white/10 cursor-pointer"
-        >
-          <div className="h-36 w-full relative">
-            <img src={latestPhoto} alt="Recent memory" className="h-full w-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-3.5">
-              <div>
-                <div className="text-[10px] uppercase tracking-wider text-rose-soft font-semibold">
-                  Recent Memory
+            {world.myAnswer ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl surface-sunken p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--accent-primary)] font-semibold mb-1">Your Answer</div>
+                  <p className="text-[var(--text-primary)]">{world.myAnswer}</p>
                 </div>
-                <div className="text-xs font-medium text-white">Open Private Gallery →</div>
+                <div className="rounded-xl surface-sunken p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold mb-1 flex items-center gap-1">
+                    {partner.display_name}&apos;s Answer {!world.partnerAnswer && <Lock className="h-3 w-3" />}
+                  </div>
+                  {world.partnerAnswer ? (
+                    <p className="text-[var(--text-primary)]">{world.partnerAnswer}</p>
+                  ) : (
+                    <p className="text-[var(--text-muted)] text-xs flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                      <span>Hidden until {partner.display_name} replies today.</span>
+                    </p>
+                  )}
+                </div>
               </div>
+            ) : (
+              <form onSubmit={handleSaveDailyAnswer} className="flex gap-2">
+                <input
+                  value={answerDraft}
+                  onChange={(e) => setAnswerDraft(e.target.value)}
+                  placeholder={COPY.home.dailyAnswerPlaceholder}
+                  className="flex-1 rounded-xl surface-sunken px-3.5 py-2.5 text-xs outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)]"
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  className="px-4 py-2 text-xs font-semibold shrink-0"
+                >
+                  {COPY.actions.reveal}
+                </Button>
+              </form>
+            )}
+          </div>
+
+          {/* Conversation Prompt */}
+          <LoveWidget />
+        </div>
+
+        {/* Right Secondary Column */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Quick Navigation Grid */}
+          <div className="grid grid-cols-4 lg:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate('/chats')}
+              className="relative surface-card rounded-2xl py-3.5 px-3 flex flex-col lg:flex-row lg:justify-between items-center gap-1.5 hover:border-[var(--border-strong)] transition-all"
+            >
+              <span className="flex flex-col lg:flex-row items-center gap-1.5 lg:gap-2.5">
+                <MessageCircleHeart className="h-5 w-5 text-[var(--accent-primary)]" />
+                <span className="text-xs font-semibold text-[var(--text-primary)]">Chat</span>
+              </span>
+              {unreadCount > 0 && (
+                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-rose-glow text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/camera')}
+              className="surface-card rounded-2xl py-3.5 px-3 flex flex-col lg:flex-row items-center gap-1.5 lg:gap-2.5 hover:border-[var(--border-strong)] transition-all"
+            >
+              <Camera className="h-5 w-5 text-violet-400" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Camera</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/gallery')}
+              className="surface-card rounded-2xl py-3.5 px-3 flex flex-col lg:flex-row items-center gap-1.5 lg:gap-2.5 hover:border-[var(--border-strong)] transition-all"
+            >
+              <Image className="h-5 w-5 text-sky-400" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Memories</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/calls')}
+              className="surface-card rounded-2xl py-3.5 px-3 flex flex-col lg:flex-row items-center gap-1.5 lg:gap-2.5 hover:border-[var(--border-strong)] transition-all"
+            >
+              <Phone className="h-5 w-5 text-emerald-400" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Call</span>
+            </button>
+          </div>
+
+          {/* Current Mood Check-in */}
+          <div className="surface-card rounded-[24px] p-4 space-y-3">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              Current Mood
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {MOOD_CHOICES.map((m) => {
+                const val = `${m.emoji} ${m.label}`;
+                const active = me.status_text === val;
+                return (
+                  <button
+                    key={m.label}
+                    type="button"
+                    onClick={() => {
+                      setMyVibe(val);
+                      triggerHeartbeatHaptic();
+                    }}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs border transition-all flex items-center gap-1.5 ${
+                      active
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--text-primary)] font-semibold'
+                        : 'surface-sunken text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <RealEmoji emoji={m.emoji} size={14} />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
-      )}
 
-      <div className="grid grid-cols-3 gap-3">
-        <motion.button
-          whileHover={{ y: -2, scale: 1.02 }}
-          whileTap={{ scale: 0.95 }}
-          type="button"
-          onClick={() => navigate('/countdowns')}
-          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-amber-400/40 shadow-md transition-all"
-        >
-          <div className="p-2 rounded-xl bg-amber-400/10">
-            <Timer className="h-4 w-4 text-amber-300" />
+          {/* Heartbeat Touch Banner */}
+          <button
+            type="button"
+            onClick={() => setTouchModalOpen(true)}
+            className="w-full surface-card rounded-[24px] p-4 flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-all"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-xl bg-[var(--accent-soft)] flex items-center justify-center shrink-0">
+                <Radio className="h-5 w-5 text-[var(--accent-primary)]" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  Simultaneous Heartbeat Touch
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Hold together to feel each other&apos;s pulse
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg surface-sunken text-[11px] font-semibold text-[var(--accent-primary)]">
+              Open
+            </span>
+          </button>
+
+          {/* Next Countdown Preview */}
+          {nextCountdown && (
+            <button
+              type="button"
+              onClick={() => navigate('/countdowns')}
+              className="w-full surface-card rounded-[24px] p-4 flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-all"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-amber-400/12 flex items-center justify-center shrink-0">
+                  <Timer className="h-5 w-5 text-amber-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Next Milestone</div>
+                  <div className="text-xs font-semibold text-[var(--text-primary)] truncate">{nextCountdown.title}</div>
+                </div>
+              </div>
+              <span className="text-xs font-semibold tabular-nums text-amber-400 shrink-0">
+                {Math.max(0, Math.ceil((new Date(nextCountdown.target_at).getTime() - nowMs) / 86400000))}d
+              </span>
+            </button>
+          )}
+
+          {/* Recent Memory Spotlight */}
+          {latestPhoto && (
+            <div
+              onClick={() => navigate('/gallery')}
+              className="surface-card rounded-[24px] overflow-hidden cursor-pointer hover:border-[var(--border-strong)] transition-all"
+            >
+              <div className="h-44 w-full relative">
+                <img src={latestPhoto} alt="Recent memory" className="h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-4">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-white/75 font-semibold">
+                      Recent Memory
+                    </div>
+                    <div className="text-xs font-semibold text-white">Open Memories Gallery &rarr;</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Couple Shortcuts */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate('/countdowns')}
+              className="surface-card rounded-2xl p-3 flex flex-col items-start gap-2 text-left hover:border-[var(--border-strong)] transition-all"
+            >
+              <Timer className="h-4 w-4 text-amber-400" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Countdowns</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/bucket-list')}
+              className="surface-card rounded-2xl p-3 flex flex-col items-start gap-2 text-left hover:border-[var(--border-strong)] transition-all"
+            >
+              <CheckSquare className="h-4 w-4 text-emerald-400" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Bucket List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/journal')}
+              className="surface-card rounded-2xl p-3 flex flex-col items-start gap-2 text-left hover:border-[var(--border-strong)] transition-all"
+            >
+              <NotebookPen className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Journal</span>
+            </button>
           </div>
-          <span className="text-xs font-semibold text-white/90">Countdowns</span>
-        </motion.button>
-        <motion.button
-          whileHover={{ y: -2, scale: 1.02 }}
-          whileTap={{ scale: 0.95 }}
-          type="button"
-          onClick={() => navigate('/bucket-list')}
-          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-emerald-400/40 shadow-md transition-all"
-        >
-          <div className="p-2 rounded-xl bg-emerald-400/10">
-            <CheckSquare className="h-4 w-4 text-emerald-300" />
-          </div>
-          <span className="text-xs font-semibold text-white/90">Bucket List</span>
-        </motion.button>
-        <motion.button
-          whileHover={{ y: -2, scale: 1.02 }}
-          whileTap={{ scale: 0.95 }}
-          type="button"
-          onClick={() => navigate('/journal')}
-          className="glass rounded-2xl p-3.5 flex flex-col items-start gap-2 text-left border border-white/10 hover:border-rose-400/40 shadow-md transition-all"
-        >
-          <div className="p-2 rounded-xl bg-rose-400/10">
-            <NotebookPen className="h-4 w-4 text-rose-300" />
-          </div>
-          <span className="text-xs font-semibold text-white/90">Journal</span>
-        </motion.button>
+        </div>
       </div>
 
       {/* Heartbeat Touch Modal */}
