@@ -5,32 +5,40 @@ export default {
   darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+      },
       colors: {
         ink: {
-          950: '#07040d',
-          900: '#0b0614',
-          850: '#120a20',
-          800: '#1a1030',
-          700: '#261844',
+          950: '#07050b',
+          900: '#0d0914',
+          850: '#140f1e',
+          800: '#1c1529',
+          700: '#281e3b',
         },
         rose: {
-          glow: '#ff4d8d',
-          soft: '#ff85b3',
+          glow: '#f43f5e',
+          soft: '#fda4af',
         },
         violet: {
           glow: '#8b5cf6',
           electric: '#a855f7',
         },
+        champagne: {
+          DEFAULT: '#e5c17d',
+          soft: '#f3dcb0',
+        },
       },
       backgroundImage: {
-        'love-gradient': 'linear-gradient(135deg, #ff4d8d 0%, #8b5cf6 100%)',
-        'love-gradient-soft': 'linear-gradient(135deg, rgba(255,77,141,0.22) 0%, rgba(139,92,246,0.22) 100%)',
-        'midnight-radial': 'radial-gradient(circle at 20% 0%, rgba(255,77,141,0.16), transparent 45%), radial-gradient(circle at 80% 100%, rgba(139,92,246,0.18), transparent 50%)',
+        'love-gradient': 'linear-gradient(135deg, #e11d48 0%, #9333ea 100%)',
+        'love-gradient-soft': 'linear-gradient(135deg, rgba(225,29,72,0.16) 0%, rgba(147,51,234,0.16) 100%)',
+        'midnight-radial': 'radial-gradient(ellipse 80% 60% at 15% 0%, rgba(225,29,72,0.12), transparent 55%), radial-gradient(ellipse 70% 60% at 85% 100%, rgba(124,58,237,0.12), transparent 55%)',
       },
       boxShadow: {
-        'glow-pink': '0 0 28px -6px rgba(255, 77, 141, 0.55)',
-        'glow-violet': '0 0 28px -6px rgba(139, 92, 246, 0.55)',
-        'glass': '0 12px 40px -12px rgba(0, 0, 0, 0.65)',
+        'glow-pink': '0 10px 28px -8px rgba(225, 29, 72, 0.45)',
+        'glow-violet': '0 10px 28px -8px rgba(139, 92, 246, 0.45)',
+        'glass': '0 16px 44px -14px rgba(0, 0, 0, 0.72)',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
