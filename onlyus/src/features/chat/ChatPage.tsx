@@ -409,19 +409,6 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     setShowScrollBottom(distanceFromBottom > 180);
   }
 
-  const bubbleGradient =
-    settings.chatTheme === 'ocean-blue'
-      ? 'from-sky-500 to-indigo-600'
-      : settings.chatTheme === 'amoled-black'
-      ? 'from-zinc-800 to-zinc-900 border border-white/15'
-      : settings.chatTheme === 'lavender-dream'
-      ? 'from-purple-400 to-fuchsia-500'
-      : settings.chatTheme === 'sunset' || settings.chatTheme === 'sunset-blush'
-      ? 'from-rose-500 to-amber-500'
-      : settings.chatTheme === 'midnight-purple' || settings.chatTheme === 'electric-violet'
-      ? 'from-violet-600 to-indigo-700'
-      : 'from-[#ff4d8d] to-[#8b5cf6]';
-
   return (
     <div
       onDragOver={(e) => {
@@ -439,7 +426,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     >
       {dragOver && (
         <div className="pointer-events-none fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-center justify-center">
-          <div className="surface-card rounded-2xl px-6 py-4 border border-[var(--accent-primary)] text-sm font-semibold text-[var(--text-primary)]">
+          <div className="surface-card rounded-[20px] px-6 py-4 border border-[var(--accent-primary)] text-sm font-semibold text-[var(--text-primary)]">
             Drop photo or video to attach
           </div>
         </div>
@@ -447,8 +434,11 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
       {/* Main Conversation Column */}
       <div className="flex flex-col flex-1 min-w-0 h-full relative">
-      {/* Header */}
-      <header className="surface-card sticky top-0 z-20 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 border-x-0 border-t-0 rounded-none">
+      {/* Canonical 56dp Sticky Header */}
+      <header
+        style={{ zIndex: 'var(--z-bars)' }}
+        className="surface-card sticky top-0 px-4 pt-[env(safe-area-inset-top)] box-content h-14 flex items-center justify-between gap-2 border-x-0 border-t-0 rounded-none"
+      >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
@@ -636,8 +626,26 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           filteredMessages.map((msg, idx) => {
           const isMe = msg.sender_id === me.id;
           const prev = filteredMessages[idx - 1];
+          const next = filteredMessages[idx + 1];
           const showDay = !prev || formatDayLabel(prev.created_at) !== formatDayLabel(msg.created_at);
-          const showSender = !prev || prev.sender_id !== msg.sender_id || showDay;
+          const sameGroupAsPrev =
+            !showDay &&
+            prev &&
+            prev.sender_id === msg.sender_id &&
+            Math.abs(new Date(msg.created_at).getTime() - new Date(prev.created_at).getTime()) <= 120_000;
+          const sameGroupAsNext =
+            next &&
+            formatDayLabel(next.created_at) === formatDayLabel(msg.created_at) &&
+            next.sender_id === msg.sender_id &&
+            Math.abs(new Date(next.created_at).getTime() - new Date(msg.created_at).getTime()) <= 120_000;
+          const showSender = !sameGroupAsPrev;
+          const showMeta =
+            !sameGroupAsNext ||
+            Boolean(msg.edited_at) ||
+            Boolean(msg.saved_in_chat) ||
+            msg.status === 'failed' ||
+            msg.status === 'sending' ||
+            msg.status === 'queued';
           const replyTarget = msg.reply_to_id ? messages.find((m) => m.id === msg.reply_to_id) : null;
           const sticker = msg.sticker_id ? STICKER_CATALOG.find((s) => s.id === msg.sticker_id) : null;
           const gifSrc =
@@ -646,12 +654,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           const remainingSec = msg.expires_at
             ? Math.max(0, Math.ceil((new Date(msg.expires_at).getTime() - nowTick) / 1000))
             : null;
+          const isStandardBubble =
+            !msg.deleted_at && !msg.saved_in_chat && msg.kind !== 'sticker' && msg.kind !== 'love_note';
 
           return (
-            <div key={msg.id} id={`msg-${msg.id}`}>
+            <div key={msg.id} id={`msg-${msg.id}`} className={sameGroupAsPrev ? 'mt-0.5' : 'mt-2'}>
               {showDay && (
                 <div className="flex justify-center my-3">
-                  <span className="px-3 py-0.5 rounded-full glass text-[11px] text-white/60">
+                  <span className="px-3 py-0.5 rounded-full glass text-[11px] text-[var(--text-muted)]">
                     {formatDayLabel(msg.created_at)}
                   </span>
                 </div>
@@ -660,11 +670,11 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               <motion.div
                 initial={{ opacity: 0, y: 10, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.22 }}
+                transition={{ duration: 0.2 }}
                 className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
               >
                 {showSender && (
-                  <span className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 px-1 ${isMe ? 'text-rose-soft' : 'text-violet-300'}`}>
+                  <span className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 px-1 ${isMe ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'}`}>
                     {isMe ? 'You' : partner.display_name}
                   </span>
                 )}
@@ -676,18 +686,25 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     setDoubleTapHeartId(msg.id);
                     setTimeout(() => setDoubleTapHeartId(null), 700);
                   }}
-                  className={`relative max-w-[84%] sm:max-w-[72%] cursor-pointer group transition-all ${
+                  style={
+                    isStandardBubble
+                      ? isMe
+                        ? { background: 'var(--bubble-mine)', color: 'var(--bubble-text-mine)' }
+                        : { background: 'var(--bubble-theirs)', color: 'var(--bubble-text-theirs)' }
+                      : undefined
+                  }
+                  className={`relative max-w-[78%] cursor-pointer group transition-all ${
                     msg.deleted_at
-                      ? 'glass rounded-2xl px-3.5 py-2 italic text-white/45 text-xs'
+                      ? 'surface-sunken rounded-[20px] px-3.5 py-2 italic text-[var(--text-muted)] text-xs'
                       : msg.saved_in_chat
-                      ? 'border-l-4 border-rose-500 bg-white/10 rounded-2xl px-3.5 py-2.5 shadow-lg shadow-black/20 text-white'
+                      ? 'border-l-4 border-[var(--accent-primary)] surface-card rounded-[20px] px-3.5 py-2.5 text-[var(--text-primary)]'
                       : msg.kind === 'sticker'
                       ? 'p-1'
                       : msg.kind === 'love_note'
-                      ? 'rounded-3xl p-4 bg-gradient-to-br from-rose-500/25 to-violet-600/30 border border-rose-glow/40 shadow-glow-pink'
+                      ? 'rounded-[20px] p-4 surface-card border border-[var(--accent-primary)]/40 text-[var(--text-primary)]'
                       : isMe
-                      ? `rounded-3xl rounded-br-md px-4 py-2.5 bg-gradient-to-br ${bubbleGradient} text-white shadow-glow-pink`
-                      : 'rounded-3xl rounded-bl-md px-4 py-2.5 glass text-white'
+                      ? 'rounded-[20px] rounded-br-[6px] px-4 py-2.5 shadow-sm'
+                      : 'rounded-[20px] rounded-bl-[6px] px-4 py-2.5 border border-[var(--border-subtle)] shadow-sm'
                   }`}
                 >
                   {msg.deleted_at ? (
@@ -914,19 +931,20 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                         </p>
                       )}
 
-                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-white/65">
+                      {(showMeta || remainingSec !== null) && (
+                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] opacity-75">
                         {remainingSec !== null && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-mono text-[9px]">
-                            ⏳ {remainingSec}s
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-mono text-[9px] tabular-nums">
+                            {remainingSec}s
                           </span>
                         )}
                         {msg.saved_in_chat && (
-                          <span className="text-[9px] text-rose-soft font-semibold flex items-center gap-0.5">
+                          <span className="text-[9px] font-semibold flex items-center gap-0.5">
                             <BookmarkCheck className="h-3 w-3" /> Saved
                           </span>
                         )}
                         {msg.edited_at && <span>edited</span>}
-                        <span>{formatTime(msg.created_at)}</span>
+                        {!sameGroupAsNext && <span className="tabular-nums">{formatTime(msg.created_at)}</span>}
                         {isMe && (
                           <span className="flex items-center gap-1 font-semibold text-[10px]">
                             {msg.status === 'failed' ? (
@@ -948,22 +966,23 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                                 {COPY.outbox.sending}
                               </span>
                             ) : msg.status === 'queued' ? (
-                              <span className="flex items-center gap-1 text-white/50">
+                              <span className="flex items-center gap-1 opacity-75">
                                 <Clock className="h-2.5 w-2.5" />
                                 {COPY.outbox.queued}
                               </span>
-                            ) : msg.read_at ? (
-                              <span className="flex items-center gap-0.5 text-sky-300">
-                                <span className="inline-block text-[11px] leading-none">▷</span> Opened
+                            ) : !sameGroupAsNext && msg.read_at ? (
+                              <span className="flex items-center gap-0.5 text-sky-200">
+                                Opened
                               </span>
-                            ) : (
-                              <span className="flex items-center gap-0.5 text-sky-300/80">
-                                <span className="inline-block text-[11px] leading-none">▶</span> Delivered
+                            ) : !sameGroupAsNext ? (
+                              <span className="flex items-center gap-0.5 opacity-80">
+                                Delivered
                               </span>
-                            )}
+                            ) : null}
                           </span>
                         )}
                       </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -1454,7 +1473,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               </div>
             )}
 
-            <form onSubmit={handleSend} className="glass-strong rounded-full p-1.5 flex items-center gap-1.5 border border-white/15 shadow-lg">
+            <form onSubmit={handleSend} className="min-h-[56px] glass-strong rounded-full px-2 py-1.5 flex items-center gap-1.5 border border-[var(--border-strong)] shadow-sm">
             <input
               ref={fileInputRef}
               type="file"

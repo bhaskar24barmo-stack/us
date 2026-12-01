@@ -5,8 +5,10 @@ import { COPY } from '@/copy';
 import {
   Button,
   Card,
+  DESIGN_VERSION,
   EmptyState,
   Input,
+  ScreenHeader,
   Sheet,
   Skeleton,
   applyThemeToDocument,
@@ -85,19 +87,22 @@ describe('Design System & Theme Parity', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('cream');
     expect(meta.getAttribute('content')).toBe('#faf6f0');
 
-    const resolvedDark = applyThemeToDocument('dark');
+    const resolvedDark = applyThemeToDocument('dark', 'ocean-blue');
     expect(resolvedDark).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-chat-theme')).toBe('ocean-blue');
     expect(meta.getAttribute('content')).toBe('#0b0614');
+    expect(DESIGN_VERSION).toBe('2.0.0');
   });
 
-  it('renders Button, Card, EmptyState, Skeleton, Sheet, and Input in jsdom', () => {
+  it('renders Button, Card, ScreenHeader, EmptyState, Skeleton, Sheet, and Input in jsdom', () => {
     const onAction = vi.fn();
     const onClose = vi.fn();
 
     act(() => {
       root.render(
         <div>
+          <ScreenHeader title="Home" />
           <Card variant="glass">
             <Input label="Pin" placeholder="Choose 6-digit PIN" error="Required" />
             <Button variant="secondary" haptic={false} onClick={onAction}>

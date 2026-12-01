@@ -4,34 +4,34 @@ import type { Profile } from '@/types/models';
 
 interface AvatarBubbleProps {
   profile: Profile;
+  /** Canonical Design System v2.0 sizes: sm=32dp, md=48dp, lg/xl=96dp */
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showOnline?: boolean;
 }
 
 export default function AvatarBubble({ profile, size = 'md', showOnline = false }: AvatarBubbleProps) {
   const dims =
-    size === 'xl'
-      ? 'h-20 w-20 rounded-full'
-      : size === 'lg'
-      ? 'h-14 w-14 rounded-full'
+    size === 'xl' || size === 'lg'
+      ? 'h-24 w-24'
       : size === 'sm'
-      ? 'h-8 w-8 rounded-full'
-      : 'h-10 w-10 rounded-full';
+      ? 'h-8 w-8'
+      : 'h-12 w-12';
 
-  const fallbackPx = size === 'xl' ? 36 : size === 'lg' ? 26 : size === 'sm' ? 16 : 20;
+  const fallbackPx = size === 'xl' || size === 'lg' ? 40 : size === 'sm' ? 16 : 22;
 
   const auraRing = profile.aura_ring ?? 'none';
 
-  const ringStyle =
+  // 3dp Aura ring outside the avatar image, never inside it
+  const outerRingClass =
     auraRing === 'heartbeat'
-      ? 'ring-2 ring-rose-500/80 shadow-glow-pink'
+      ? 'ring-[3px] ring-rose-500/80 ring-offset-2 ring-offset-[var(--surface-canvas)]'
       : auraRing === 'golden'
-      ? 'ring-2 ring-amber-400/90 shadow-glow-amber'
+      ? 'ring-[3px] ring-amber-400/85 ring-offset-2 ring-offset-[var(--surface-canvas)]'
       : auraRing === 'flame'
-      ? 'ring-2 ring-orange-500/90 shadow-md shadow-orange-500/40'
+      ? 'ring-[3px] ring-orange-500/85 ring-offset-2 ring-offset-[var(--surface-canvas)]'
       : auraRing === 'rose'
-      ? 'ring-2 ring-pink-400/80 shadow-glow-pink'
-      : 'ring-1 ring-white/15';
+      ? 'ring-[3px] ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--surface-canvas)]'
+      : 'ring-1 ring-[var(--border-strong)]';
 
   const isLateNight = (() => {
     const hour = new Date().getHours();
@@ -41,10 +41,10 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
   return (
     <div className="relative shrink-0 select-none">
       <motion.div
-        whileHover={{ scale: 1.04 }}
-        whileTap={{ scale: 0.96 }}
-        className={`${dims} rounded-full overflow-hidden flex items-center justify-center border border-white/20 ${ringStyle} transition-all duration-300`}
-        style={{ background: `linear-gradient(135deg, ${profile.accent_color}, #8b5cf6)` }}
+        whileHover={{ scale: 1.03 }}
+        whileTap={{ scale: 0.97 }}
+        className={`${dims} rounded-full overflow-hidden flex items-center justify-center ${outerRingClass} transition-all duration-200`}
+        style={{ background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))' }}
       >
         {profile.avatar_path ? (
           <img
@@ -62,7 +62,7 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
       {showOnline && profile.online && (
         <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-400 border-2 border-ink-950" />
+          <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-400 border-2 border-[var(--surface-canvas)]" />
         </span>
       )}
 

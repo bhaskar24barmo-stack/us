@@ -3,17 +3,21 @@
  * Structured design parameters ensuring warm, calm, intimate visual hierarchy.
  */
 
+export const APP_VERSION = '1.0.0';
+export const DESIGN_VERSION = '2.0.0';
+
 export const TOKENS = {
   // Theme Modes
   themes: ['dark', 'cream', 'rose', 'ocean', 'emerald', 'auto'] as const,
 
-  // Radii Specs
+  // Radii Specs (Design System v2.0.0)
   radius: {
-    card: 'rounded-[26px]',
-    sheet: 'rounded-t-[32px]',
+    card: 'rounded-[20px]',
+    nested: 'rounded-[12px]',
+    sheet: 'rounded-t-[28px]',
     pill: 'rounded-full',
-    input: 'rounded-2xl',
-    button: 'rounded-2xl',
+    input: 'rounded-[12px]',
+    button: 'rounded-[12px]',
   },
 
   // Touch targets (minimum 44px accessible)
@@ -89,10 +93,13 @@ export function resolveThemeMode(mode?: string): ResolvedTheme {
   return 'dark';
 }
 
-export function applyThemeToDocument(mode?: string): ResolvedTheme {
+export function applyThemeToDocument(mode?: string, chatTheme?: string): ResolvedTheme {
   const resolved = resolveThemeMode(mode);
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', resolved);
+    if (chatTheme) {
+      document.documentElement.setAttribute('data-chat-theme', chatTheme);
+    }
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (themeColorMeta) {
       themeColorMeta.setAttribute('content', THEME_META[resolved].bgHex);

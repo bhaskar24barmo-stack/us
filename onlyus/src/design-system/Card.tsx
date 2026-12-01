@@ -7,6 +7,9 @@ export interface CardProps extends HTMLMotionProps<'div'> {
   interactive?: boolean;
 }
 
+/**
+ * Canonical Design System v2.0 card primitive: 16dp (p-4) padding, 20dp radius.
+ */
 export function Card({
   children,
   variant = 'glass',
@@ -14,12 +17,12 @@ export function Card({
   className = '',
   ...props
 }: CardProps) {
-  const baseClasses = 'rounded-[24px] p-5 transition-all duration-200 overflow-hidden';
+  const baseClasses = 'rounded-[20px] p-4 transition-all duration-200 overflow-hidden';
 
   const variantClasses = {
     glass: 'glass border border-[var(--border-subtle)]',
     solid: 'glass-strong border border-[var(--border-strong)]',
-    glow: 'glass-premium border border-rose-500/35',
+    glow: 'glass-premium border border-[var(--border-strong)]',
   }[variant];
 
   return (

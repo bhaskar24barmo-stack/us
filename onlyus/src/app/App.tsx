@@ -29,7 +29,8 @@ import {
 import { CONVERSATION_ID } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
 import { SplashScreen } from '@capacitor/splash-screen';
-import { applyThemeToDocument } from '@/design-system/tokens';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { applyThemeToDocument, THEME_META } from '@/design-system/tokens';
 import { useAppStore } from '@/stores/useAppStore';
 
 const ActiveCallOverlay = lazy(() => import('@/features/calls/ActiveCallOverlay'));
@@ -79,7 +80,7 @@ function AppRoutes({
             <Suspense fallback={<RouteLoader />}>
               <Routes location={location}>
                 <Route path="/" element={<Navigate to="/home" replace />} />
-                <Route path="/home" element={<HomePage />} />
+                <Route path="/home" element={<HomePage onOpenNotifications={onOpenNotifications} />} />
                 <Route path="/chats" element={<ChatPage onOpenNotifications={onOpenNotifications} />} />
                 <Route path="/camera" element={<CameraPage />} />
                 <Route path="/calls" element={<CallsPage />} />
@@ -137,7 +138,15 @@ export default function App() {
   useEffect(() => {
     const mode = settings.themeMode ?? 'dark';
     const syncTheme = () => {
-      applyThemeToDocument(mode);
+      const resolved = applyThemeToDocument(mode, settings.chatTheme);
+      const bg = THEME_META[resolved].bgHex;
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.backgroundColor = bg;
+      }
+      void StatusBar.setBackgroundColor({ color: bg }).catch(() => {});
+      void StatusBar.setStyle({
+        style: THEME_META[resolved].isLight ? Style.Light : Style.Dark,
+      }).catch(() => {});
     };
 
     syncTheme();
@@ -152,7 +161,7 @@ export default function App() {
         lightMq?.removeEventListener?.('change', syncTheme);
       };
     }
-  }, [settings.themeMode]);
+  }, [settings.themeMode, settings.chatTheme]);
 
   useEffect(() => {
     useAuth.getState().init();

@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion';
-import { Camera, ImagePlus, Play, Search, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Camera, ChevronRight, ImagePlus, Play, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '@/design-system/Card';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { compressImage } from '@/features/media/compressor';
 import { useAppStore } from '@/stores/useAppStore';
@@ -24,7 +25,6 @@ export default function GalleryPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  // Combine saved gallery memories + all photos/videos shared in Chat
   const chatMediaItems = useMemo(
     () =>
       messages
@@ -68,12 +68,6 @@ export default function GalleryPage() {
     });
   }, [savedItems, chatMediaItems, filter, query]);
 
-  // Photo of the day (first favorited or first recent image)
-  const photoOfTheDay = useMemo(() => {
-    return allItems.find((item) => item.type === 'image' && item.favorite) || allItems.find((item) => item.type === 'image') || null;
-  }, [allItems]);
-
-  // On This Day throwback memory
   const onThisDayItem = useMemo(() => {
     const today = new Date();
     const todayStr = today.toISOString().slice(0, 10);
@@ -83,16 +77,17 @@ export default function GalleryPage() {
         if (!item.date || item.date === todayStr) return false;
         const itemDate = new Date(item.date);
         return itemDate.getDate() === day;
-      }) || (allItems.length > 2 ? allItems[allItems.length - 1] : null)
+      }) || (allItems.length > 0 ? allItems[allItems.length - 1] : null)
     );
   }, [allItems]);
 
   const groupedByDate = useMemo(() => {
     const groups = new Map<string, typeof allItems>();
     for (const item of allItems) {
-      const existing = groups.get(item.date) ?? [];
+      const monthKey = item.date.slice(0, 7);
+      const existing = groups.get(monthKey) ?? [];
       existing.push(item);
-      groups.set(item.date, existing);
+      groups.set(monthKey, existing);
     }
     return Array.from(groups.entries());
   }, [allItems]);
@@ -110,7 +105,7 @@ export default function GalleryPage() {
         addMemory({
           title: file.name.replace(/\.[^.]+$/, '') || 'Saved Photo',
           date: new Date().toISOString().slice(0, 10),
-          note: 'Added to Private Gallery',
+          note: 'Added to Memories',
           image_url: url,
           favorite: false,
         });
@@ -122,204 +117,174 @@ export default function GalleryPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-4 md:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10 no-scrollbar">
-      <div className="max-w-5xl mx-auto space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-3xl font-serif-love text-[var(--text-primary)] leading-none">
-            {COPY.memories.title}
-          </h1>
-          <p className="text-xs text-[var(--text-muted)] mt-1">{COPY.memories.subtitle}</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => navigate('/camera')}
-            aria-label="Open Camera"
-            className="min-h-[42px] min-w-[42px] h-10 w-10 rounded-xl surface-card flex items-center justify-center text-[var(--accent-primary)] hover:border-[var(--border-strong)] transition-colors"
-          >
-            <Camera className="h-4 w-4" />
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-love-gradient text-xs font-semibold flex items-center gap-1.5 text-white"
-          >
-            <ImagePlus className="h-4 w-4" /> {COPY.actions.add}
-          </button>
-        </div>
-      </div>
-
-      {/* Spotlight Row (Side-by-side on desktop) */}
-      {(onThisDayItem || photoOfTheDay) && !query && filter === 'all' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {onThisDayItem && (
-            <Card
-              interactive
-              onClick={() => {
-                if (onThisDayItem.messageId) openMediaViewer(onThisDayItem.messageId);
-              }}
-              className="p-3.5 flex items-center gap-3.5 cursor-pointer"
-            >
-              <div className="h-16 w-16 rounded-xl overflow-hidden shrink-0 border border-[var(--border-subtle)]">
-                {onThisDayItem.type === 'video' ? (
-                  <video src={onThisDayItem.url} className="h-full w-full object-cover" />
-                ) : (
-                  <img src={onThisDayItem.url} alt="" className="h-full w-full object-cover" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-primary)] flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" /> On This Day
-                </div>
-                <div className="text-sm font-semibold text-[var(--text-primary)] truncate mt-0.5">{onThisDayItem.title}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {new Date(onThisDayItem.date).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}
-                </div>
-              </div>
-              <span className="text-xs text-[var(--accent-primary)] font-semibold shrink-0">Relive</span>
-            </Card>
-          )}
-
-          {photoOfTheDay && (
-            <Card
-              className="relative overflow-hidden cursor-pointer p-0 group min-h-[112px]"
-              onClick={() => {
-                if (photoOfTheDay.messageId) openMediaViewer(photoOfTheDay.messageId);
-              }}
-            >
-              <div className="h-40 md:h-full w-full relative">
-                <img src={photoOfTheDay.url} alt={photoOfTheDay.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent flex flex-col justify-between p-3.5">
-                  <span className="self-start px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[10px] font-semibold flex items-center gap-1.5">
-                    <Sparkles className="h-3 w-3" /> {COPY.memories.photoOfTheDay}
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-white truncate">{photoOfTheDay.title}</h3>
-                    <p className="text-[11px] text-white/75">
-                      {new Date(photoOfTheDay.date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* Search & Filter */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2 rounded-2xl glass px-3.5 py-2.5 border border-white/10">
-          <Search className="h-4 w-4 text-white/50 shrink-0" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search your gallery…"
-            className="flex-1 bg-transparent text-xs outline-none placeholder:text-white/40 text-white"
-          />
-        </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {([
-            { id: 'all', label: 'All' },
-            { id: 'photos', label: 'Photos' },
-            { id: 'videos', label: 'Videos' },
-            { id: 'favorites', label: 'Favorites' },
-          ] as const).map((t) => (
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
+      <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">{COPY.memories.title}</span>}
+        right={
+          <>
             <button
-              key={t.id}
               type="button"
-              onClick={() => setFilter(t.id)}
-              className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                filter === t.id ? 'bg-love-gradient text-white shadow-glow-pink' : 'glass text-white/65 hover:text-white'
-              }`}
+              onClick={() => navigate('/camera')}
+              aria-label="Open Camera"
+              className="min-h-[44px] min-w-[44px] rounded-[12px] surface-card flex items-center justify-center text-[var(--accent-primary)] hover:border-[var(--border-strong)] transition-colors"
             >
-              {t.label}
+              <Camera className="h-5 w-5" />
             </button>
-          ))}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="min-h-[44px] px-3.5 rounded-[12px] bg-love-gradient text-xs font-semibold flex items-center gap-1.5 text-white"
+            >
+              <ImagePlus className="h-4 w-4" /> {COPY.actions.add}
+            </button>
+          </>
+        }
+      />
 
-      {allItems.length === 0 ? (
-        <EmptyState
-          icon="📸"
-          title={COPY.memories.emptyTitle}
-          description={COPY.memories.emptyDesc}
-          actionLabel={COPY.memories.uploadPrompt}
-          onAction={() => fileRef.current?.click()}
-        />
-      ) : (
-        <div className="space-y-4">
-          {groupedByDate.map(([date, items]) => (
-            <div key={date} className="space-y-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">
-                {new Date(date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        {/* Single 120dp Hero Strip: On This Day */}
+        {onThisDayItem && !query && filter === 'all' && (
+          <Card
+            interactive
+            onClick={() => {
+              if (onThisDayItem.messageId) openMediaViewer(onThisDayItem.messageId);
+            }}
+            className="min-h-[120px] flex items-center gap-4 cursor-pointer text-left"
+          >
+            <div className="h-20 w-20 rounded-[12px] overflow-hidden shrink-0 border border-[var(--border-subtle)]">
+              {onThisDayItem.type === 'video' ? (
+                <video src={onThisDayItem.url} className="h-full w-full object-cover" />
+              ) : (
+                <img src={onThisDayItem.url} alt="" className="h-full w-full object-cover" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)] flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" /> On This Day
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                {items.map((item) => (
-                  <motion.div
-                    key={item.id}
-                    whileHover={{ scale: 1.01 }}
-                    className="relative rounded-2xl overflow-hidden glass border border-white/10 aspect-square group cursor-pointer"
-                    onClick={() => {
-                      if (item.messageId) openMediaViewer(item.messageId);
-                    }}
-                  >
-                    {item.type === 'video' ? (
-                      <div className="relative h-full w-full bg-black">
-                        <video src={item.url} className="h-full w-full object-cover" muted />
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/25">
-                          <Play className="h-8 w-8 text-white fill-white/80" />
-                        </span>
-                      </div>
-                    ) : (
-                      <img src={item.url} alt={item.title} className="h-full w-full object-cover" />
-                    )}
-
-                    {item.source === 'saved' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavoriteMemory(item.id);
-                          }}
-                          aria-label="Favorite"
-                          className="min-h-[32px] min-w-[32px] absolute top-2 right-2 h-8 w-8 rounded-full bg-black/55 flex items-center justify-center backdrop-blur-md"
-                        >
-                          <Star
-                            className={`h-4 w-4 ${item.favorite ? 'fill-amber-400 text-amber-400' : 'text-white'}`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirmDeleteId === item.id) {
-                              updateWorld({ memories: world.memories.filter((m) => m.id !== item.id) });
-                              setConfirmDeleteId(null);
-                            } else {
-                              setConfirmDeleteId(item.id);
-                            }
-                          }}
-                          aria-label="Delete"
-                          className="min-h-[32px] absolute top-2 left-2 px-2.5 h-8 rounded-full bg-black/55 text-[10px] text-white/85 flex items-center gap-1 backdrop-blur-md"
-                        >
-                          {confirmDeleteId === item.id ? 'Confirm?' : <Trash2 className="h-3.5 w-3.5" />}
-                        </button>
-                      </>
-                    )}
-
-                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
-                      <div className="text-[11px] font-medium text-white truncate">{item.title}</div>
-                    </div>
-                  </motion.div>
-                ))}
+              <div className="font-serif-love text-xl text-[var(--text-primary)] truncate mt-0.5">
+                {onThisDayItem.title}
+              </div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {new Date(onThisDayItem.date).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}
               </div>
             </div>
-          ))}
+            <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
+          </Card>
+        )}
+
+        {/* Search & Filter Chips */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 rounded-[12px] surface-card px-3.5 min-h-[44px]">
+            <Search className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search memories..."
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)] text-[var(--text-primary)] !border-0 !bg-transparent"
+            />
+          </div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'photos', label: 'Photos' },
+              { id: 'videos', label: 'Videos' },
+              { id: 'favorites', label: 'Favorites' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`shrink-0 min-h-[44px] px-4 rounded-full text-xs font-medium transition-colors border ${
+                  filter === tab.id
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--text-primary)] font-semibold'
+                    : 'surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
+
+        {/* 3-Column 4dp Gap Square Grid (Mobile), 4-5 Cols Desktop */}
+        {allItems.length === 0 ? (
+          <EmptyState
+            icon="📸"
+            title={COPY.memories.emptyTitle}
+            description={COPY.memories.emptyDesc}
+            actionLabel={COPY.memories.uploadPrompt}
+            onAction={() => fileRef.current?.click()}
+          />
+        ) : (
+          <div className="space-y-6">
+            {groupedByDate.map(([monthKey, items]) => (
+              <div key={monthKey} className="space-y-2 text-left">
+                <div className="font-serif-love text-lg text-[var(--text-primary)] px-0.5">
+                  {new Date(`${monthKey}-01`).toLocaleDateString([], { month: 'long', year: 'numeric' })}
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-1 md:gap-1.5">
+                  {items.map((item) => (
+                    <motion.div
+                      key={item.id}
+                      whileHover={{ scale: 1.01 }}
+                      className="relative rounded-[12px] overflow-hidden surface-card aspect-square group cursor-pointer"
+                      onClick={() => {
+                        if (item.messageId) openMediaViewer(item.messageId);
+                      }}
+                    >
+                      {item.type === 'video' ? (
+                        <div className="relative h-full w-full bg-black">
+                          <video src={item.url} className="h-full w-full object-cover" muted />
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                            <Play className="h-6 w-6 text-white fill-white/85" />
+                          </span>
+                        </div>
+                      ) : (
+                        <img src={item.url} alt={item.title} className="h-full w-full object-cover" />
+                      )}
+
+                      {item.source === 'saved' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFavoriteMemory(item.id);
+                            }}
+                            aria-label="Favorite"
+                            className="min-h-[36px] min-w-[36px] absolute top-1.5 right-1.5 rounded-full bg-black/55 flex items-center justify-center backdrop-blur-sm"
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${item.favorite ? 'fill-amber-400 text-amber-400' : 'text-white'}`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirmDeleteId === item.id) {
+                                updateWorld({ memories: world.memories.filter((m) => m.id !== item.id) });
+                                setConfirmDeleteId(null);
+                              } else {
+                                setConfirmDeleteId(item.id);
+                              }
+                            }}
+                            aria-label="Delete"
+                            className="min-h-[36px] min-w-[36px] absolute top-1.5 left-1.5 px-2 rounded-full bg-black/55 text-[10px] text-white/90 flex items-center justify-center backdrop-blur-sm"
+                          >
+                            {confirmDeleteId === item.id ? '?' : <Trash2 className="h-3.5 w-3.5" />}
+                          </button>
+                        </>
+                      )}
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
