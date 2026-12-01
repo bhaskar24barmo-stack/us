@@ -52,6 +52,7 @@ const SharedNotesPage = lazy(() => import('@/features/couple/SharedNotesPage'));
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'));
+const DesignLabPage = lazy(() => import('@/features/settings/DesignLabPage'));
 
 function RouteLoader() {
   return (
@@ -98,6 +99,7 @@ function AppRoutes({
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/forgot" element={<ForgotPasswordPage />} />
                 <Route path="/reset" element={<ResetPasswordPage />} />
+                <Route path="/design-lab" element={<DesignLabPage />} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </Suspense>

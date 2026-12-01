@@ -68,6 +68,7 @@ export default function CommandPalette({
       { id: 'notes', label: 'Love Notes & Lists', group: 'Navigate', keywords: 'sticky memos', icon: StickyNote, action: go('/notes') },
       { id: 'profile', label: 'Profile & Appearance', group: 'Navigate', keywords: 'avatar character studio', icon: User, action: go('/profile') },
       { id: 'security', label: 'Privacy & Lock Screen', group: 'Navigate', keywords: 'pin biometric security', icon: Lock, action: go('/settings/security') },
+      { id: 'design-lab', label: 'Design System Lab', group: 'Navigate', keywords: 'themes preview v2', icon: Palette, action: go('/design-lab') },
       { id: 'more', label: 'All Settings', group: 'Navigate', keywords: 'backup export language', icon: Settings, action: go('/more') },
     ];
 

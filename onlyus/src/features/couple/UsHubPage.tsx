@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import AvatarBubble from '@/components/AvatarBubble';
 import ConnectionRhythm from '@/components/ConnectionRhythm';
+import SharedMomentsTimeline from '@/components/SharedMomentsTimeline';
 import { Card } from '@/design-system/Card';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { useAppStore } from '@/stores/useAppStore';
@@ -265,6 +266,8 @@ export default function UsHubPage() {
         </Card>
 
         <ConnectionRhythm />
+
+        <SharedMomentsTimeline />
 
         {/* Milestones Preview */}
         <Card className="space-y-3 text-left">

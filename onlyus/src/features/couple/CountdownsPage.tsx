@@ -6,6 +6,7 @@ import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
+import { countdownLabel } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
@@ -145,11 +146,7 @@ export default function CountdownsPage() {
   }
 
   function daysLeft(target: string) {
-    const diff = new Date(target).getTime() - nowMs;
-    const d = Math.ceil(diff / 86_400_000);
-    if (d === 0) return 'Today!';
-    if (d > 0) return `${d}d left`;
-    return `${Math.abs(d)}d ago`;
+    return countdownLabel(target, new Date(nowMs));
   }
 
   return (
@@ -235,14 +232,14 @@ export default function CountdownsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full bg-rose-glow/20 text-rose-soft text-xs font-semibold">
+                <span className="px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] text-xs font-semibold tabular-nums">
                   {daysLeft(item.targetAt)}
                 </span>
                 <button
                   type="button"
                   onClick={() => deleteItem(item.id)}
                   aria-label="Delete countdown"
-                  className="min-h-[36px] min-w-[36px] p-2 rounded-xl text-white/45 hover:text-rose-300 transition-colors flex items-center justify-center"
+                  className="min-h-[44px] min-w-[44px] p-2 rounded-[12px] text-[var(--text-muted)] hover:text-rose-400 transition-colors flex items-center justify-center"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

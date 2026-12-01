@@ -29,14 +29,15 @@ import { Button } from '@/design-system/Button';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
+import { Preferences } from '@capacitor/preferences';
 import { t } from '@/lib/i18n';
+import { daysTogetherCount, getNextMilestone } from '@/lib/dates';
+import { promptOfTheDay } from '@/lib/prompts';
 import { supabase } from '@/lib/supabase';
 import { fetchPartnerBatteryStatus, publishMyBatteryStatus } from '@/services/deviceCare';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 import { Check, Zap } from 'lucide-react';
-
-const MILESTONES = [100, 200, 365, 500, 730, 1000, 1500, 2000, 3650];
 
 const MOOD_CHOICES = [
   { emoji: '🥰', label: 'Loved' },
@@ -51,6 +52,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
   const navigate = useNavigate();
   const {
     currentUserRole,
+    pairCode,
     profiles,
     world,
     messages,
@@ -78,6 +80,12 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
+
+  useEffect(() => {
+    void Preferences.set({ key: 'onlyus_started_on', value: world.anniversaryDate || '' }).catch(() => {});
+    void Preferences.set({ key: 'onlyus_partner_name', value: partner.display_name || 'Partner' }).catch(() => {});
+    void Preferences.set({ key: 'onlyus_partner_mood', value: partner.status_text || 'Connected' }).catch(() => {});
+  }, [world.anniversaryDate, partner.display_name, partner.status_text]);
   const [pingSent, setPingSent] = useState(false);
   const [touchModalOpen, setTouchModalOpen] = useState(false);
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
@@ -175,11 +183,10 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     };
   }, [me.id, partner.id, updateWorld]);
 
-  const daysTogether = useMemo(() => {
-    const start = new Date(world.anniversaryDate || new Date(nowMs).toISOString().slice(0, 10));
-    const diff = nowMs - start.getTime();
-    return Math.max(1, Math.floor(diff / 86_400_000));
-  }, [world.anniversaryDate, nowMs]);
+  const daysTogether = useMemo(
+    () => daysTogetherCount(world.anniversaryDate || new Date(nowMs).toISOString().slice(0, 10), new Date(nowMs)),
+    [world.anniversaryDate, nowMs]
+  );
 
   const unreadCount = useMemo(
     () => messages.filter((m) => m.sender_id !== me.id && !m.read_at && !m.deleted_at).length,
@@ -243,11 +250,17 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     }
   }
 
-  const nextMilestone = useMemo(
-    () => MILESTONES.find((m) => m >= daysTogether) ?? daysTogether + 100,
+  const { targetDays: nextMilestone, daysLeft: milestoneLeft } = useMemo(
+    () => getNextMilestone(daysTogether),
     [daysTogether]
   );
-  const milestoneLeft = Math.max(0, nextMilestone - daysTogether);
+
+  const reflectionQuestion = useMemo(() => {
+    if (world.dailyQuestion && world.dailyQuestion.trim().length > 0) {
+      return world.dailyQuestion;
+    }
+    return promptOfTheDay(pairCode || 'onlyus', new Date(nowMs).toISOString().slice(0, 10));
+  }, [world.dailyQuestion, pairCode, nowMs]);
 
   return (
     <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
@@ -449,7 +462,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" /> Daily Reflection
               </div>
-              <p className="font-serif-love text-xl leading-snug text-[var(--text-primary)]">{world.dailyQuestion}</p>
+              <p className="font-serif-love text-xl leading-snug text-[var(--text-primary)]">{reflectionQuestion}</p>
 
               {world.myAnswer ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

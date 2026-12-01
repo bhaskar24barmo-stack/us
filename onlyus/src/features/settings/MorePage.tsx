@@ -163,6 +163,23 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
           </button>
 
           <div className="ml-12 border-t border-[var(--border-subtle)]" />
+          <Link
+            to="/design-lab"
+            className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Palette className="h-5 w-5 text-[var(--accent-secondary)] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--text-primary)]">Design Lab</div>
+                <div className="text-xs text-[var(--text-muted)] truncate">
+                  Inspect all 5 themes side-by-side
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
+          </Link>
+
+          <div className="ml-12 border-t border-[var(--border-subtle)]" />
           <button
             type="button"
             onClick={copyDiagnosticReport}
