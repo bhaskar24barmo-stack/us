@@ -65,7 +65,8 @@ export default function UsHubPage() {
   )[0];
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-5 no-scrollbar">
+    <div className="h-full overflow-y-auto px-4 md:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10 no-scrollbar">
+      <div className="max-w-5xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -175,7 +176,7 @@ export default function UsHubPage() {
       </Card>
 
       {/* Hub Navigation Grid */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {/* Countdowns Card */}
         <Card
           interactive
@@ -317,6 +318,7 @@ export default function UsHubPage() {
           </div>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

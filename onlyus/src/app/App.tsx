@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import BottomNav from '@/components/BottomNav';
 import ConfettiBurst from '@/components/ConfettiBurst';
+import DesktopSidebar from '@/components/DesktopSidebar';
 import FloatingHearts from '@/components/FloatingHearts';
 import InstallAppBar from '@/components/InstallAppBar';
 import NetworkStatusPill from '@/components/NetworkStatusPill';
@@ -63,37 +64,40 @@ function AppRoutes({ onOpenNotifications }: { onOpenNotifications: () => void })
   const hideNav = location.pathname === '/camera' || location.pathname === '/chats';
 
   return (
-    <>
-      <main className="relative z-10 h-full w-full overflow-hidden">
-        <PageTransition>
-          <Suspense fallback={<RouteLoader />}>
-            <Routes location={location}>
-              <Route path="/" element={<Navigate to="/home" replace />} />
-              <Route path="/home" element={<HomePage />} />
-              <Route path="/chats" element={<ChatPage onOpenNotifications={onOpenNotifications} />} />
-              <Route path="/camera" element={<CameraPage />} />
-              <Route path="/calls" element={<CallsPage />} />
-              <Route path="/gallery" element={<GalleryPage />} />
-              <Route path="/more" element={<MorePage onOpenNotifications={onOpenNotifications} />} />
-              <Route path="/memories" element={<Navigate to="/gallery" replace />} />
-              <Route path="/us" element={<UsHubPage />} />
-              <Route path="/profile" element={<ProfilePage onOpenNotifications={onOpenNotifications} />} />
-              <Route path="/settings/security" element={<SecuritySettings />} />
-              <Route path="/countdowns" element={<CountdownsPage />} />
-              <Route path="/bucket-list" element={<BucketListPage />} />
-              <Route path="/journal" element={<JournalPage />} />
-              <Route path="/dates" element={<DatePlannerPage />} />
-              <Route path="/notes" element={<SharedNotesPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/forgot" element={<ForgotPasswordPage />} />
-              <Route path="/reset" element={<ResetPasswordPage />} />
-              <Route path="*" element={<Navigate to="/home" replace />} />
-            </Routes>
-          </Suspense>
-        </PageTransition>
-      </main>
-      {!hideNav && <BottomNav />}
-    </>
+    <div className="flex h-full w-full overflow-hidden">
+      <DesktopSidebar />
+      <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+        <main className="relative z-10 h-full w-full overflow-hidden">
+          <PageTransition>
+            <Suspense fallback={<RouteLoader />}>
+              <Routes location={location}>
+                <Route path="/" element={<Navigate to="/home" replace />} />
+                <Route path="/home" element={<HomePage />} />
+                <Route path="/chats" element={<ChatPage onOpenNotifications={onOpenNotifications} />} />
+                <Route path="/camera" element={<CameraPage />} />
+                <Route path="/calls" element={<CallsPage />} />
+                <Route path="/gallery" element={<GalleryPage />} />
+                <Route path="/more" element={<MorePage onOpenNotifications={onOpenNotifications} />} />
+                <Route path="/memories" element={<Navigate to="/gallery" replace />} />
+                <Route path="/us" element={<UsHubPage />} />
+                <Route path="/profile" element={<ProfilePage onOpenNotifications={onOpenNotifications} />} />
+                <Route path="/settings/security" element={<SecuritySettings />} />
+                <Route path="/countdowns" element={<CountdownsPage />} />
+                <Route path="/bucket-list" element={<BucketListPage />} />
+                <Route path="/journal" element={<JournalPage />} />
+                <Route path="/dates" element={<DatePlannerPage />} />
+                <Route path="/notes" element={<SharedNotesPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/forgot" element={<ForgotPasswordPage />} />
+                <Route path="/reset" element={<ResetPasswordPage />} />
+                <Route path="*" element={<Navigate to="/home" replace />} />
+              </Routes>
+            </Suspense>
+          </PageTransition>
+        </main>
+        {!hideNav && <BottomNav />}
+      </div>
+    </div>
   );
 }
 
@@ -198,14 +202,14 @@ export default function App() {
                 : row.kind === 'whisper'
                 ? 'Sent a Secret Whisper 🤫'
                 : row.kind === 'image'
-                ? 'Sent a Snap 📸'
+                ? 'Sent a photo snap'
                 : row.kind === 'video'
-                ? 'Sent a Video Snap 🎥'
+                ? 'Sent a video snap'
                 : row.kind === 'voice'
-                ? 'Sent a Voice Note 🎙️'
-                : (row.body as string) || 'Sent a sweet note 💌';
+                ? 'Sent a voice note'
+                : (row.body as string) || 'Sent you a message';
 
-            void triggerDeviceNotification(`${partner.display_name} 💖`, preview);
+            void triggerDeviceNotification(partner.display_name, preview);
             void triggerHeartbeatHaptic();
             if (useAppStore.getState().settings.soundEffects) {
               playSoftChime(row.kind === 'whisper' ? 'whisper' : 'receive');
@@ -268,9 +272,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion={settings.reducedMotionOverride ? 'always' : 'user'}>
       <BrowserRouter>
-        <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)] md:p-3">
+        <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)] md:p-4">
           <div
-            className={`relative h-full w-full max-w-[430px] md:h-[min(900px,calc(100dvh-1.5rem))] md:rounded-[40px] md:border md:border-[var(--glass-border)] md:shadow-[0_28px_90px_rgba(0,0,0,0.85)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
+            className={`relative h-full w-full max-w-[1360px] md:h-[calc(100dvh-2rem)] md:rounded-[28px] md:border md:border-[var(--glass-border)] md:shadow-[0_28px_90px_rgba(0,0,0,0.8)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
           >
             {!currentUserRole || !onboarded ? (
               <SplashAndOnboarding />

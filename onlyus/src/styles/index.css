@@ -28,6 +28,39 @@
   --glass-border: rgba(180, 150, 130, 0.22);
 }
 
+[data-theme="rose"] {
+  --bg-outer: #0c0308;
+  --bg-primary: #150710;
+  --bg-secondary: #240c1b;
+  --text-primary: #fff5f8;
+  --text-muted: rgba(255, 228, 236, 0.68);
+  --text-danger: #fda4af;
+  --glass-bg: rgba(255, 190, 215, 0.06);
+  --glass-border: rgba(251, 113, 133, 0.22);
+}
+
+[data-theme="ocean"] {
+  --bg-outer: #030811;
+  --bg-primary: #06111d;
+  --bg-secondary: #0c1d30;
+  --text-primary: #f0f9ff;
+  --text-muted: rgba(224, 242, 254, 0.68);
+  --text-danger: #fda4af;
+  --glass-bg: rgba(56, 189, 248, 0.055);
+  --glass-border: rgba(125, 211, 252, 0.18);
+}
+
+[data-theme="emerald"] {
+  --bg-outer: #020a07;
+  --bg-primary: #05140e;
+  --bg-secondary: #0a2219;
+  --text-primary: #ecfdf5;
+  --text-muted: rgba(209, 250, 229, 0.68);
+  --text-danger: #fda4af;
+  --glass-bg: rgba(52, 211, 153, 0.055);
+  --glass-border: rgba(110, 231, 183, 0.18);
+}
+
 html, body, #root {
   height: 100%;
   height: 100dvh;

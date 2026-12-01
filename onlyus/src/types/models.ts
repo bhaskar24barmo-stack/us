@@ -201,8 +201,10 @@ export interface CoupleWorldState {
   timeline: TimelineEvent[];
 }
 
+export type ThemeId = 'dark' | 'cream' | 'rose' | 'ocean' | 'emerald' | 'auto' | 'light';
+
 export interface AppSettings {
-  themeMode: 'dark' | 'cream' | 'auto' | 'light';
+  themeMode: ThemeId;
   chatTheme: ChatThemeId;
   wallpaper: WallpaperId;
   soundEffects: boolean;

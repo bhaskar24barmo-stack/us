@@ -5,7 +5,7 @@
 
 export const TOKENS = {
   // Theme Modes
-  themes: ['dark', 'cream', 'auto'] as const,
+  themes: ['dark', 'cream', 'rose', 'ocean', 'emerald', 'auto'] as const,
 
   // Radii Specs
   radius: {
@@ -55,11 +55,25 @@ export const TOKENS = {
 } as const;
 
 export type ThemeMode = (typeof TOKENS.themes)[number];
-export type ResolvedTheme = 'dark' | 'cream';
+export type ResolvedTheme = 'dark' | 'cream' | 'rose' | 'ocean' | 'emerald';
+
+export const THEME_META: Record<
+  Exclude<ThemeMode, 'auto'>,
+  { label: string; bgHex: string; swatch: string; isLight?: boolean }
+> = {
+  dark: { label: 'Midnight', bgHex: '#0b0614', swatch: 'linear-gradient(135deg, #1e1035, #e11d48)' },
+  cream: { label: 'Warm Cream', bgHex: '#faf6f0', swatch: 'linear-gradient(135deg, #faf6f0, #f43f5e)', isLight: true },
+  rose: { label: 'Rose Velvet', bgHex: '#150710', swatch: 'linear-gradient(135deg, #3b0a26, #fb7185)' },
+  ocean: { label: 'Oceanic', bgHex: '#06111d', swatch: 'linear-gradient(135deg, #0c2642, #38bdf8)' },
+  emerald: { label: 'Emerald', bgHex: '#05140e', swatch: 'linear-gradient(135deg, #093022, #34d399)' },
+};
 
 export function resolveThemeMode(mode?: string): ResolvedTheme {
   if (mode === 'cream' || mode === 'light') {
     return 'cream';
+  }
+  if (mode === 'rose' || mode === 'ocean' || mode === 'emerald') {
+    return mode;
   }
   if (mode === 'auto') {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -81,7 +95,7 @@ export function applyThemeToDocument(mode?: string): ResolvedTheme {
     document.documentElement.setAttribute('data-theme', resolved);
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (themeColorMeta) {
-      themeColorMeta.setAttribute('content', resolved === 'cream' ? '#faf6f0' : '#0b0614');
+      themeColorMeta.setAttribute('content', THEME_META[resolved].bgHex);
     }
   }
   return resolved;

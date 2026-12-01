@@ -64,6 +64,7 @@ export default function ActiveCallOverlay() {
       triggerHeartbeatHaptic();
     }, 3800);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only restart ring loop when call status changes
   }, [activeCall?.status]);
 
   useEffect(() => {
@@ -145,6 +146,7 @@ export default function ActiveCallOverlay() {
       ctrl.dispose();
       lk.disconnect();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avoid tearing down live media call on profile display changes
   }, [activeCall?.id, activeCall?.kind, facing]);
 
   useEffect(() => {
@@ -153,6 +155,7 @@ export default function ActiveCallOverlay() {
       setElapsed(Math.max(0, Math.floor((Date.now() - activeCall.startedAt!) / 1000)));
     }, 1000);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- timer starts once call enters active state
   }, [activeCall?.status, activeCall?.startedAt]);
 
   function handleEndCallWithSummary() {

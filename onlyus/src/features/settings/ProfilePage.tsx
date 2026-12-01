@@ -4,14 +4,18 @@ import {
   Download,
   Lock,
   LogOut,
+  Monitor,
+  Moon,
   Palette,
   RotateCcw,
   Shield,
   Smartphone,
   Sparkles,
   Sun,
+  Trees,
   Upload,
   Volume2,
+  Waves,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -144,7 +148,8 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
   }
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-5 no-scrollbar">
+    <div className="h-full overflow-y-auto px-4 md:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10 no-scrollbar">
+      <div className="max-w-3xl mx-auto space-y-5">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold truncate">Profile &amp; Settings</h1>
         <button
@@ -327,38 +332,51 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
       </TiltCard>
 
       {/* Theme & Wallpaper */}
-      <div className="glass rounded-3xl p-4 space-y-3.5">
+      <div className="glass rounded-3xl p-4 sm:p-5 space-y-4">
         <div>
-          <div className="text-xs font-semibold flex items-center justify-between mb-2">
+          <div className="text-xs font-semibold flex items-center justify-between mb-3">
             <span className="flex items-center gap-2">
-              <Sun className="h-4 w-4 text-amber-400" /> Theme Mode
+              <Sun className="h-4 w-4 text-amber-400" /> Website &amp; App Theme
             </span>
-            <span className="text-[10px] text-white/50 uppercase tracking-wider">
-              {settings.themeMode === 'cream' ? 'Warm Cream' : settings.themeMode === 'auto' ? 'System Auto' : 'Midnight Dark'}
+            <span className="text-[10px] opacity-60 uppercase tracking-wider">
+              {settings.themeMode === 'cream'
+                ? 'Warm Cream'
+                : settings.themeMode === 'rose'
+                ? 'Rose Velvet'
+                : settings.themeMode === 'ocean'
+                ? 'Oceanic Dusk'
+                : settings.themeMode === 'emerald'
+                ? 'Emerald Nocturne'
+                : settings.themeMode === 'auto'
+                ? 'System Auto'
+                : 'Midnight Velvet'}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/5 border border-white/10">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {(
               [
-                { id: 'dark', label: 'Dark', icon: '🌙' },
-                { id: 'cream', label: 'Warm Cream', icon: '🍦' },
-                { id: 'auto', label: 'Auto', icon: '📱' },
+                { id: 'dark', label: 'Midnight', Icon: Moon },
+                { id: 'cream', label: 'Cream', Icon: Sun },
+                { id: 'rose', label: 'Rose', Icon: Sparkles },
+                { id: 'ocean', label: 'Ocean', Icon: Waves },
+                { id: 'emerald', label: 'Emerald', Icon: Trees },
+                { id: 'auto', label: 'Auto', Icon: Monitor },
               ] as const
-            ).map((t) => {
-              const active = (settings.themeMode ?? 'dark') === t.id;
+            ).map(({ id, label, Icon }) => {
+              const active = (settings.themeMode ?? 'dark') === id;
               return (
                 <button
-                  key={t.id}
+                  key={id}
                   type="button"
-                  onClick={() => updateSettings({ themeMode: t.id })}
-                  className={`py-2 px-1 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                  onClick={() => updateSettings({ themeMode: id })}
+                  className={`py-2.5 px-2 rounded-2xl text-xs font-semibold flex flex-col items-center justify-center gap-1.5 border transition-all min-h-[56px] ${
                     active
-                      ? 'bg-love-gradient text-white shadow-glow-pink'
-                      : 'text-white/60 hover:text-white hover:bg-white/5'
+                      ? 'bg-love-gradient text-white border-transparent shadow-glow-pink'
+                      : 'bg-white/5 border-white/10 opacity-75 hover:opacity-100 hover:bg-white/10'
                   }`}
                 >
-                  <span>{t.icon}</span>
-                  <span>{t.label}</span>
+                  <Icon className="h-4 w-4" />
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -492,6 +510,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
       </div>
 
       <AvatarStudioModal open={avatarStudioOpen} onClose={() => setAvatarStudioOpen(false)} />
+      </div>
     </div>
   );
 }
