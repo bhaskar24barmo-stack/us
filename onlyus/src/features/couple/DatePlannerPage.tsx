@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import {
   ArrowLeft,
   Calendar,
@@ -7,14 +8,15 @@ import {
   Heart,
   MapPin,
   Plus,
-  Sparkles,
   CheckCircle2,
   Circle,
   Trash2,
 } from 'lucide-react';
+import RealEmoji from '@/components/RealEmoji';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { Sheet } from '@/design-system/Sheet';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -31,6 +33,7 @@ interface DatePlan {
 }
 
 const STORAGE_KEY = 'onlyus.dates.v1';
+const COUNTDOWNS_STORAGE_KEY = 'onlyus.countdowns.v1';
 
 const INITIAL_DATES: DatePlan[] = [
   {
@@ -41,7 +44,7 @@ const INITIAL_DATES: DatePlan[] = [
     location: 'Ristorante Bella Luna',
     category: 'dinner',
     status: 'planned',
-    notes: 'Order the truffle pasta and share dessert ✨',
+    notes: 'Order the truffle pasta and share dessert',
     created_at: new Date().toISOString(),
   },
   {
@@ -52,7 +55,7 @@ const INITIAL_DATES: DatePlan[] = [
     location: 'Hilltop Overlook',
     category: 'adventure',
     status: 'idea',
-    notes: 'Bring hot cocoa and our favorite playlist 🎶',
+    notes: 'Bring hot cocoa and our favorite playlist',
     created_at: new Date().toISOString(),
   },
   {
@@ -60,23 +63,78 @@ const INITIAL_DATES: DatePlan[] = [
     title: 'Cozy Movie Marathon',
     date: '2026-11-20',
     time: '7:00 PM',
-    location: 'Living room blanket fort',
+    location: 'Living room',
     category: 'cozy',
     status: 'completed',
-    notes: 'Popcorn + Studio Ghibli films 🍿',
+    notes: 'Popcorn and classic films',
     created_at: new Date().toISOString(),
   },
 ];
 
+const CATEGORY_EMOJI: Record<DatePlan['category'], string> = {
+  dinner: '🍷',
+  movie: '🎬',
+  getaway: '✈️',
+  cozy: '🛋️',
+  adventure: '⛰️',
+};
+
+function syncPlannedDateToCountdown(plan: DatePlan) {
+  if (plan.status !== 'planned' || !plan.date) return;
+  try {
+    const existing = JSON.parse(localStorage.getItem(COUNTDOWNS_STORAGE_KEY) || '[]') as Array<{
+      id: string;
+      title: string;
+      targetAt: string;
+      target_at?: string;
+      emoji: string;
+      repeatYearly: boolean;
+    }>;
+    const countdownId = `date-${plan.id}`;
+    if (!existing.some((c) => c.id === countdownId)) {
+      const next = [
+        ...existing,
+        {
+          id: countdownId,
+          title: plan.title,
+          targetAt: plan.date.slice(0, 10),
+          target_at: plan.date.slice(0, 10),
+          emoji: CATEGORY_EMOJI[plan.category] || '💖',
+          repeatYearly: false,
+        },
+      ];
+      localStorage.setItem(COUNTDOWNS_STORAGE_KEY, JSON.stringify(next));
+    }
+    const [y, m, d] = plan.date.slice(0, 10).split('-').map(Number);
+    if (y && m && d) {
+      const atNine = new Date(y, m - 1, d, 9, 0, 0);
+      if (atNine.getTime() > Date.now()) {
+        void LocalNotifications.schedule({
+          notifications: [
+            {
+              id: Math.abs(plan.id.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7)) % 2147483647,
+              title: 'Upcoming Date Today',
+              body: plan.location ? `${plan.title} at ${plan.location}` : plan.title,
+              schedule: { at: atNine },
+            },
+          ],
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // ignore storage or web permission errors
+  }
+}
+
 export default function DatePlannerPage() {
   const navigate = useNavigate();
-  const { profiles, currentUserRole } = useAppStore();
+  const { profiles, currentUserRole, pushNotification } = useAppStore();
   const partnerName = profiles[currentUserRole === 'me' ? 'partner' : 'me'].display_name;
 
   const [dates, setDates] = useState<DatePlan[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : INITIAL_DATES;
+      return saved ? (JSON.parse(saved) as DatePlan[]) : INITIAL_DATES;
     } catch {
       return INITIAL_DATES;
     }
@@ -85,7 +143,6 @@ export default function DatePlannerPage() {
   const [activeTab, setActiveTab] = useState<'all' | 'planned' | 'idea' | 'completed'>('all');
   const [isAddOpen, setIsAddOpen] = useState(false);
 
-  // Form State
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -117,6 +174,10 @@ export default function DatePlannerPage() {
     };
 
     saveDates([newPlan, ...dates]);
+    if (newPlan.status === 'planned') {
+      syncPlannedDateToCountdown(newPlan);
+      pushNotification('love_note', 'Date planned', `${newPlan.title} added to Countdowns.`);
+    }
     setTitle('');
     setDate('');
     setTime('');
@@ -130,7 +191,11 @@ export default function DatePlannerPage() {
     const updated = dates.map((d) => {
       if (d.id !== id) return d;
       const nextStatus: DatePlan['status'] = d.status === 'completed' ? 'planned' : 'completed';
-      return { ...d, status: nextStatus };
+      const nextPlan = { ...d, status: nextStatus };
+      if (nextStatus === 'planned') {
+        syncPlannedDateToCountdown(nextPlan);
+      }
+      return nextPlan;
     });
     saveDates(updated);
   };
@@ -144,216 +209,207 @@ export default function DatePlannerPage() {
     return d.status === activeTab;
   });
 
-  const categoryEmoji: Record<DatePlan['category'], string> = {
-    dinner: '🍷',
-    movie: '🎬',
-    getaway: '✈️',
-    cozy: '🛋️',
-    adventure: '⛰️',
-  };
-
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">Date Planner</span>}
+        subtitle={`Memories with ${partnerName}`}
+        left={
+          <button
+            type="button"
             onClick={() => navigate('/us')}
-            className="!p-2 -ml-2 rounded-full min-h-[44px] min-w-[44px] flex items-center justify-center text-white/80"
+            aria-label="Back to Us"
+            className="min-h-[44px] min-w-[44px] rounded-[12px] surface-card flex items-center justify-center text-[var(--text-primary)]"
           >
             <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-xl font-bold font-serif-love text-white flex items-center gap-2">
-              Date Planner <Sparkles className="h-4 w-4 text-rose-glow" />
-            </h1>
-            <p className="text-xs text-white/60">Special memories with {partnerName}</p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => setIsAddOpen(true)}
-          className="min-h-[44px] px-3.5 flex items-center gap-1.5"
-        >
-          <Plus className="h-4 w-4" /> New Date
-        </Button>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-        {(['all', 'planned', 'idea', 'completed'] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setActiveTab(tab)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold capitalize transition-all min-h-[44px] shrink-0 ${
-              activeTab === tab
-                ? 'bg-rose-glow text-white shadow-glow-pink'
-                : 'bg-white/5 text-white/65 hover:bg-white/10'
-            }`}
-          >
-            {tab}
           </button>
-        ))}
-      </div>
+        }
+        right={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setIsAddOpen(true)}
+            className="min-h-[44px] px-3.5 rounded-[12px] flex items-center gap-1.5"
+          >
+            <Plus className="h-4 w-4" /> New Date
+          </Button>
+        }
+      />
 
-      {/* Dates List */}
-      {filteredDates.length === 0 ? (
-        <Card variant="glass" className="py-12">
-          <EmptyState
-            icon="🥂"
-            title="No dates planned yet"
-            description="Dream up your next romantic outing or cozy night in together."
-            actionLabel="Plan a Date"
-            onAction={() => setIsAddOpen(true)}
-          />
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filteredDates.map((plan) => (
-            <Card
-              key={plan.id}
-              variant={plan.status === 'completed' ? 'glass' : 'glow'}
-              className={`p-4 transition-all duration-300 ${
-                plan.status === 'completed' ? 'opacity-70' : ''
+      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          {(['all', 'planned', 'idea', 'completed'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`min-h-[44px] px-4 rounded-full text-xs font-semibold capitalize transition-colors border shrink-0 ${
+                activeTab === tab
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--text-primary)]'
+                  : 'surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(plan.id)}
-                  className="mt-0.5 text-rose-soft hover:text-white transition-colors min-h-[32px] min-w-[32px] flex items-center justify-center shrink-0"
-                >
-                  {plan.status === 'completed' ? (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400 fill-emerald-400/20" />
-                  ) : (
-                    <Circle className="h-5 w-5 text-white/40" />
-                  )}
-                </button>
-
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{categoryEmoji[plan.category]}</span>
-                    <h3
-                      className={`font-semibold text-sm text-white truncate ${
-                        plan.status === 'completed' ? 'line-through text-white/50' : ''
-                      }`}
-                    >
-                      {plan.title}
-                    </h3>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/60">
-                    {plan.date && (
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3 text-rose-soft" />
-                        {new Date(plan.date).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </span>
-                    )}
-                    {plan.time && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-amber-300" />
-                        {plan.time}
-                      </span>
-                    )}
-                    {plan.location && (
-                      <span className="flex items-center gap-1 truncate max-w-[150px]">
-                        <MapPin className="h-3 w-3 text-sky-400" />
-                        {plan.location}
-                      </span>
-                    )}
-                  </div>
-
-                  {plan.notes && (
-                    <p className="text-xs text-white/70 italic bg-white/5 rounded-lg p-2 mt-1">
-                      "{plan.notes}"
-                    </p>
-                  )}
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => deleteDate(plan.id)}
-                  className="!p-2 text-white/30 hover:text-rose-400 min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </Card>
+              {tab}
+            </button>
           ))}
         </div>
-      )}
+
+        {/* Dates List */}
+        {filteredDates.length === 0 ? (
+          <Card className="py-10">
+            <EmptyState
+              icon="🥂"
+              title="No dates planned yet"
+              description="Dream up your next romantic outing or cozy night in together."
+              actionLabel="Plan a Date"
+              onAction={() => setIsAddOpen(true)}
+            />
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {filteredDates.map((plan) => (
+              <Card
+                key={plan.id}
+                variant={plan.status === 'completed' ? 'glass' : 'glow'}
+                className={`text-left transition-opacity ${
+                  plan.status === 'completed' ? 'opacity-70' : ''
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleStatus(plan.id)}
+                    aria-label="Toggle date status"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+                  >
+                    {plan.status === 'completed' ? (
+                      <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                    ) : (
+                      <Circle className="h-5 w-5 text-[var(--text-muted)]" />
+                    )}
+                  </button>
+
+                  <div className="flex-1 min-w-0 space-y-1.5 pt-1.5">
+                    <div className="flex items-center gap-2">
+                      <RealEmoji emoji={CATEGORY_EMOJI[plan.category]} size={18} />
+                      <h3
+                        className={`font-semibold text-sm text-[var(--text-primary)] truncate ${
+                          plan.status === 'completed' ? 'line-through text-[var(--text-muted)]' : ''
+                        }`}
+                      >
+                        {plan.title}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                      {plan.date && (
+                        <span className="flex items-center gap-1 tabular-nums">
+                          <Calendar className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                          {new Date(plan.date).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
+                      )}
+                      {plan.time && (
+                        <span className="flex items-center gap-1 tabular-nums">
+                          <Clock className="h-3.5 w-3.5 text-amber-400" />
+                          {plan.time}
+                        </span>
+                      )}
+                      {plan.location && (
+                        <span className="flex items-center gap-1 truncate max-w-[180px]">
+                          <MapPin className="h-3.5 w-3.5 text-sky-400" />
+                          {plan.location}
+                        </span>
+                      )}
+                    </div>
+
+                    {plan.notes && (
+                      <p className="text-xs text-[var(--text-secondary)] italic surface-sunken rounded-[12px] p-2.5 mt-1">
+                        &ldquo;{plan.notes}&rdquo;
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => deleteDate(plan.id)}
+                    aria-label="Delete date plan"
+                    className="min-h-[44px] min-w-[44px] rounded-[12px] text-[var(--text-muted)] hover:text-rose-400 flex items-center justify-center shrink-0 transition-colors"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Add Date Sheet */}
-      <Sheet open={isAddOpen} onClose={() => setIsAddOpen(false)} title="Plan a Romantic Date 🌹">
-        <div className="space-y-4 pt-2">
+      <Sheet open={isAddOpen} onClose={() => setIsAddOpen(false)} title="Plan a Date">
+        <div className="space-y-4 pt-2 text-left">
           <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Date Title</label>
+            <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Date Title</label>
             <input
               type="text"
               placeholder="e.g. Sunset beach walk & gelato"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow"
+              className="w-full h-11 px-3.5 rounded-[12px] surface-sunken text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-white/70 block mb-1">Date</label>
+              <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Date</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:outline-none focus:border-rose-glow"
+                className="w-full h-11 px-3.5 rounded-[12px] surface-sunken text-[var(--text-primary)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-white/70 block mb-1">Time</label>
+              <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Time</label>
               <input
                 type="text"
                 placeholder="e.g. 7:30 PM"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow"
+                className="w-full h-11 px-3.5 rounded-[12px] surface-sunken text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Location</label>
+            <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Location</label>
             <input
               type="text"
               placeholder="e.g. Skyline Lounge"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow"
+              className="w-full h-11 px-3.5 rounded-[12px] surface-sunken text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Category</label>
+            <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Category</label>
             <div className="grid grid-cols-5 gap-1.5">
               {(['dinner', 'movie', 'cozy', 'adventure', 'getaway'] as const).map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`py-2 px-1 rounded-xl text-center text-xs font-medium border transition-all ${
+                  className={`py-2 px-1 rounded-[12px] text-center text-xs font-medium border transition-all flex flex-col items-center gap-1 ${
                     category === cat
-                      ? 'border-rose-glow bg-rose-glow/20 text-white'
-                      : 'border-white/10 bg-white/5 text-white/60'
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'surface-card text-[var(--text-muted)]'
                   }`}
                 >
-                  <div className="text-base mb-0.5">{categoryEmoji[cat]}</div>
+                  <RealEmoji emoji={CATEGORY_EMOJI[cat]} size={16} />
                   <span className="capitalize text-[10px]">{cat}</span>
                 </button>
               ))}
@@ -361,13 +417,13 @@ export default function DatePlannerPage() {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Little Notes & Surprises</label>
+            <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1">Notes</label>
             <textarea
-              placeholder="What to wear, surprise flowers, or secret plans..."
+              placeholder="What to bring, reservation info, or surprise plans..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              className="w-full p-3 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow resize-none"
+              className="w-full p-3 rounded-[12px] surface-sunken text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)] resize-none"
             />
           </div>
 
@@ -375,7 +431,7 @@ export default function DatePlannerPage() {
             variant="primary"
             onClick={handleAddDate}
             disabled={!title.trim()}
-            className="w-full min-h-[48px] mt-2 font-bold flex items-center justify-center gap-2"
+            className="w-full min-h-[48px] mt-2 font-semibold flex items-center justify-center gap-2"
           >
             <Heart className="h-4 w-4 fill-current" /> Save Date
           </Button>

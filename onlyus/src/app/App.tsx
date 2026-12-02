@@ -27,6 +27,7 @@ import {
   triggerHeartbeatHaptic,
 } from '@/services/notifications';
 import { CONVERSATION_ID } from '@/data/demoData';
+import { parseOnlyUsDeepLink } from '@/lib/pairing';
 import { supabase } from '@/lib/supabase';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -170,9 +171,21 @@ export default function App() {
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
 
-    // Handle native OAuth deep-link callback (both cold launch and warm app return)
+    // Handle native OAuth callback & onlyus:// pairing/chat deep links
     const handleOAuthDeepLink = async (rawUrl?: string | null) => {
-      if (!rawUrl || !rawUrl.startsWith('com.onlyus.app://')) return;
+      if (!rawUrl) return;
+      if (rawUrl.startsWith('onlyus://')) {
+        const parsedDeep = parseOnlyUsDeepLink(rawUrl);
+        if (parsedDeep.pairCode) {
+          useAppStore.getState().setPairCode(parsedDeep.pairCode);
+        }
+        if (parsedDeep.route && window.location.pathname !== parsedDeep.route) {
+          window.history.pushState({}, '', parsedDeep.route);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+        return;
+      }
+      if (!rawUrl.startsWith('com.onlyus.app://')) return;
       await Browser.close().catch(() => {});
       if (!supabase) return;
       try {

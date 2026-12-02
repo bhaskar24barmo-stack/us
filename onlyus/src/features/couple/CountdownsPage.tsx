@@ -1,9 +1,11 @@
 import { ArrowLeft, Plus, Timer, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import RealEmoji from '@/components/RealEmoji';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
 import { countdownLabel } from '@/lib/dates';
@@ -150,49 +152,48 @@ export default function CountdownsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label="Back"
-          className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold bg-love-gradient bg-clip-text text-transparent">
-            {COPY.countdowns.title}
-          </h1>
-          <p className="text-xs text-white/55">Anniversaries, trips &amp; special days</p>
-        </div>
-      </div>
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">{COPY.countdowns.title}</span>}
+        subtitle="Anniversaries, trips & special days"
+        left={
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Back"
+            className="min-h-[44px] min-w-[44px] rounded-[12px] surface-card flex items-center justify-center text-[var(--text-primary)]"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        }
+      />
 
+      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
       {/* Anniversary Card */}
-      <Card variant="glow" className="p-4 flex items-center justify-between">
+      <Card variant="glow" className="flex items-center justify-between text-left">
         <div className="flex items-center gap-3">
-          <span className="text-2xl">💍</span>
+          <RealEmoji emoji="💍" size={24} />
           <div>
-            <div className="text-sm font-semibold">{COPY.home.anniversary}</div>
-            <div className="text-xs text-white/65">{world.anniversaryDate}</div>
+            <div className="text-sm font-semibold text-[var(--text-primary)]">{COPY.home.anniversary}</div>
+            <div className="text-xs text-[var(--text-muted)] tabular-nums">{world.anniversaryDate}</div>
           </div>
         </div>
-        <Timer className="h-5 w-5 text-rose-glow" />
+        <Timer className="h-5 w-5 text-[var(--accent-primary)]" />
       </Card>
 
-      <Card variant="glass" className="p-4 space-y-2.5">
-        <form onSubmit={addItem} className="space-y-2.5">
+      <Card variant="glass" className="space-y-3 text-left">
+        <form onSubmit={addItem} className="space-y-3">
           <div className="flex gap-2">
             <input
               value={emoji}
               onChange={(e) => setEmoji(e.target.value.slice(0, 4))}
-              className="w-14 text-center rounded-2xl bg-white/5 border border-white/15 py-2.5 text-base outline-none"
+              className="w-14 min-h-[44px] text-center rounded-[12px] surface-sunken py-2 text-base outline-none"
             />
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Birthday, trip, date night…"
-              className="flex-1 rounded-2xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs outline-none focus:border-rose-glow text-white"
+              placeholder="Birthday, trip, date night..."
+              className="flex-1 min-h-[44px] rounded-[12px] surface-sunken px-3.5 text-sm outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)]"
             />
           </div>
           <div className="flex gap-2">
@@ -200,21 +201,21 @@ export default function CountdownsPage() {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="flex-1 rounded-2xl bg-white/5 border border-white/15 px-3.5 py-2 text-xs outline-none text-white"
+              className="flex-1 min-h-[44px] rounded-[12px] surface-sunken px-3.5 text-sm outline-none text-[var(--text-primary)]"
             />
             <Button
               type="submit"
               variant="primary"
-              size="sm"
-              className="flex items-center gap-1 text-xs shadow-glow-pink"
+              size="md"
+              className="rounded-[12px] flex items-center gap-1.5 text-xs shrink-0"
             >
-              <Plus className="h-3.5 w-3.5" /> {COPY.actions.add}
+              <Plus className="h-4 w-4" /> {COPY.actions.add}
             </Button>
           </div>
         </form>
       </Card>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {items.length === 0 ? (
           <EmptyState
             icon="⏳"
@@ -223,12 +224,12 @@ export default function CountdownsPage() {
           />
         ) : (
           items.map((item) => (
-            <Card key={item.id} variant="glass" className="p-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">{item.emoji}</span>
-                <div>
-                  <div className="text-sm font-semibold">{item.title}</div>
-                  <div className="text-xs text-white/55">{item.targetAt}</div>
+            <Card key={item.id} variant="glass" className="flex items-center justify-between text-left">
+              <div className="flex items-center gap-3 min-w-0">
+                <RealEmoji emoji={item.emoji || '💖'} size={22} />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[var(--text-primary)] truncate">{item.title}</div>
+                  <div className="text-xs text-[var(--text-muted)] tabular-nums">{item.targetAt}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -247,6 +248,7 @@ export default function CountdownsPage() {
             </Card>
           ))
         )}
+      </div>
       </div>
     </div>
   );

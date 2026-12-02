@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
@@ -152,38 +153,37 @@ export default function JournalPage() {
   );
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label="Back"
-          className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold bg-love-gradient bg-clip-text text-transparent font-serif-love">
-            Love Letters &amp; Journal
-          </h1>
-          <p className="text-xs text-white/55">Words written for {partner.display_name}</p>
-        </div>
-      </div>
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">Journal</span>}
+        subtitle={`Letters for ${partner.display_name}`}
+        left={
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Back"
+            className="min-h-[44px] min-w-[44px] rounded-[12px] surface-card flex items-center justify-center text-[var(--text-primary)]"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        }
+      />
 
-      <Card variant="glow" className="p-4 space-y-3">
+      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <Card variant="glow" className="space-y-3 text-left">
         <form onSubmit={addEntry} className="space-y-3">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title (e.g. A thought before I sleep)…"
-            className="w-full rounded-2xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs outline-none focus:border-rose-glow text-white placeholder-white/40 font-serif-love"
+            placeholder="Title (e.g. A thought before sleep)..."
+            className="w-full min-h-[44px] rounded-[12px] surface-sunken px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] font-serif-love"
           />
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
-            placeholder="Write your honest heart into words…"
-            className="w-full rounded-2xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs outline-none focus:border-rose-glow resize-none text-white placeholder-white/40 leading-relaxed font-serif-love"
+            placeholder="Write something genuine..."
+            className="w-full rounded-[12px] surface-sunken px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent-primary)] resize-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] leading-relaxed font-serif-love"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -191,51 +191,52 @@ export default function JournalPage() {
               <button
                 type="button"
                 onClick={() => setVisibility('shared')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium flex items-center gap-1.5 border transition-colors ${
                   visibility === 'shared'
-                    ? 'bg-rose-glow/25 text-rose-soft border border-rose-glow/40 shadow-glow-pink'
-                    : 'glass text-white/60 hover:text-white'
+                    ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border-[var(--accent-primary)] font-semibold'
+                    : 'surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Globe className="h-3 w-3" /> Shared
+                <Globe className="h-3.5 w-3.5" /> Shared
               </button>
               <button
                 type="button"
                 onClick={() => setVisibility('midnight')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium flex items-center gap-1.5 border transition-colors ${
                   visibility === 'midnight'
-                    ? 'bg-amber-400/25 text-amber-200 border border-amber-400/40 shadow-glow-pink'
-                    : 'glass text-white/60 hover:text-white'
+                    ? 'bg-amber-400/15 text-amber-300 border-amber-400/40 font-semibold'
+                    : 'surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Moon className="h-3 w-3" /> Midnight Letter
+                <Moon className="h-3.5 w-3.5" /> Midnight Letter
               </button>
               <button
                 type="button"
                 onClick={() => setVisibility('private')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium flex items-center gap-1.5 border transition-colors ${
                   visibility === 'private'
-                    ? 'bg-violet-glow/25 text-violet-200 border border-violet-glow/40 shadow-glow-pink'
-                    : 'glass text-white/60 hover:text-white'
+                    ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border-[var(--border-strong)] font-semibold'
+                    : 'surface-card text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <EyeOff className="h-3 w-3" /> Private
+                <EyeOff className="h-3.5 w-3.5" /> Private
               </button>
             </div>
 
             <Button
               type="submit"
               variant="primary"
-              size="sm"
-              className="flex items-center gap-1.5 shadow-glow-pink text-xs"
+              size="md"
+              className="rounded-[12px] flex items-center gap-1.5 text-xs"
             >
-              <Plus className="h-3.5 w-3.5" /> Seal with Love
+              <Plus className="h-4 w-4" /> Save Entry
             </Button>
           </div>
 
           {visibility === 'midnight' && (
-            <p className="text-[10px] text-amber-200/80 bg-amber-400/10 p-2.5 rounded-2xl border border-amber-400/20">
-              🌙 <strong>Midnight Letter:</strong> Written late at night without buzzing her phone. Delivers as a gentle sunrise notification.
+            <p className="text-xs text-amber-300 surface-sunken p-3 rounded-[12px] flex items-center gap-2">
+              <Moon className="h-4 w-4 shrink-0" />
+              <span><strong>Midnight Letter:</strong> Written quietly without buzzing their phone right away.</span>
             </p>
           )}
         </form>
@@ -255,33 +256,25 @@ export default function JournalPage() {
               <Card
                 key={entry.id}
                 variant={isMidnight ? 'glow' : 'glass'}
-                className={`p-4 space-y-2 border transition-all ${
-                  isMidnight
-                    ? 'border-amber-400/30 bg-gradient-to-br from-amber-500/10 via-transparent to-purple-900/15'
-                    : 'border-white/10'
+                className={`space-y-2 text-left transition-all ${
+                  isMidnight ? 'border-amber-400/35' : ''
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     {isMidnight ? (
-                      <span className="h-6 w-6 rounded-lg bg-amber-400/20 flex items-center justify-center text-xs">
-                        🌙
+                      <span className="h-7 w-7 rounded-[12px] bg-amber-400/15 flex items-center justify-center shrink-0">
+                        <Moon className="h-4 w-4 text-amber-400" />
                       </span>
                     ) : (
-                      <Heart className="h-4 w-4 text-rose-glow fill-rose-glow" />
+                      <Heart className="h-4 w-4 text-[var(--accent-primary)] fill-[var(--accent-primary)] shrink-0" />
                     )}
-                    <span className="text-sm font-bold text-white font-serif-love">{entry.title}</span>
+                    <span className="text-base font-semibold text-[var(--text-primary)] font-serif-love truncate">
+                      {entry.title}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                        isMidnight
-                          ? 'bg-amber-400/20 text-amber-200 border border-amber-400/30'
-                          : entry.visibility === 'private'
-                          ? 'bg-violet-500/20 text-violet-200'
-                          : 'bg-white/10 text-white/70'
-                      }`}
-                    >
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full surface-sunken text-[var(--text-muted)]">
                       {entry.visibility}
                     </span>
                     {entry.authorId === me.id && (
@@ -289,7 +282,7 @@ export default function JournalPage() {
                         type="button"
                         onClick={() => deleteEntry(entry.id)}
                         aria-label="Delete entry"
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center text-white/40 hover:text-rose-300 transition-colors"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-rose-400 transition-colors"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -297,18 +290,19 @@ export default function JournalPage() {
                   </div>
                 </div>
 
-                <p className="text-xs text-white/90 whitespace-pre-wrap leading-relaxed font-serif-love">
+                <p className="text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed font-serif-love">
                   {entry.body}
                 </p>
 
-                <div className="flex items-center justify-between pt-1 text-[10px] text-white/45">
+                <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--text-muted)]">
                   <span>By {entry.authorName || (entry.authorId === me.id ? me.display_name : partner.display_name)}</span>
-                  <span>{entry.date}</span>
+                  <span className="tabular-nums">{entry.date}</span>
                 </div>
               </Card>
             );
           })
         )}
+      </div>
       </div>
     </div>
   );
