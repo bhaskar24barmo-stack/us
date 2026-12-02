@@ -1,6 +1,7 @@
 import { ArrowLeft, Plus, Timer, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ListSkeleton, ListStateBanner } from '@/components/ListStateGuard';
 import RealEmoji from '@/components/RealEmoji';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
@@ -33,7 +34,7 @@ function loadCachedCountdowns(): LocalCountdown[] {
 
 export default function CountdownsPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles, world } = useAppStore();
+  const { currentUserRole, profiles, world, pairCode } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
 
@@ -42,6 +43,9 @@ export default function CountdownsPage() {
   const [date, setDate] = useState('');
   const [emoji, setEmoji] = useState('💖');
   const [nowMs] = useState(() => Date.now());
+  const [loading, setLoading] = useState(() => Boolean(supabase) && loadCachedCountdowns().length === 0);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   // Load from Supabase on mount and subscribe to realtime updates
   useEffect(() => {
@@ -57,7 +61,13 @@ export default function CountdownsPage() {
           .eq('conversation_id', CONVERSATION_ID)
           .order('target_at', { ascending: true });
 
-        if (!error && data && mounted) {
+        if (!mounted) return;
+        if (error) {
+          setSyncError(COPY.errors.syncLoad);
+          setLoading(false);
+          return;
+        }
+        if (data) {
           const mapped: LocalCountdown[] = data.map((d: { id: string; title: string; target_at: string; emoji: string; repeat_yearly: boolean }) => ({
             id: d.id,
             title: d.title,
@@ -66,10 +76,14 @@ export default function CountdownsPage() {
             repeatYearly: d.repeat_yearly,
           }));
           setItems(mapped);
+          setSyncError(null);
           localStorage.setItem(STORAGE, JSON.stringify(mapped));
         }
       } catch (err) {
         console.warn('Failed to fetch remote countdowns:', err);
+        if (mounted) setSyncError(COPY.errors.syncLoad);
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
 
@@ -90,7 +104,7 @@ export default function CountdownsPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, []);
+  }, [retryTick]);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -169,6 +183,17 @@ export default function CountdownsPage() {
       />
 
       <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <ListStateBanner
+        error={syncError}
+        onRetry={() => {
+          setSyncError(null);
+          setLoading(true);
+          setRetryTick((n) => n + 1);
+        }}
+        showUnpaired
+        paired={Boolean(pairCode)}
+      />
+
       {/* Anniversary Card */}
       <Card variant="glow" className="flex items-center justify-between text-left">
         <div className="flex items-center gap-3">
@@ -216,7 +241,9 @@ export default function CountdownsPage() {
       </Card>
 
       <div className="space-y-2.5">
-        {items.length === 0 ? (
+        {loading && items.length === 0 ? (
+          <ListSkeleton variant="list" count={3} />
+        ) : items.length === 0 ? (
           <EmptyState
             icon="⏳"
             title={COPY.countdowns.emptyTitle}

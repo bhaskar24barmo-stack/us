@@ -1,6 +1,7 @@
 import { ArrowLeft, EyeOff, Globe, Heart, Moon, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ListSkeleton, ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
@@ -33,7 +34,7 @@ function loadCachedJournal(): LocalJournalEntry[] {
 
 export default function JournalPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles } = useAppStore();
+  const { currentUserRole, profiles, pairCode } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
   const partner = profiles[currentUserRole === 'me' ? 'partner' : 'me'];
 
@@ -41,6 +42,9 @@ export default function JournalPage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [visibility, setVisibility] = useState<'shared' | 'private' | 'midnight'>('shared');
+  const [loading, setLoading] = useState(() => Boolean(supabase) && loadCachedJournal().length === 0);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -55,7 +59,13 @@ export default function JournalPage() {
           .eq('conversation_id', CONVERSATION_ID)
           .order('created_at', { ascending: false });
 
-        if (!error && data && mounted) {
+        if (!mounted) return;
+        if (error) {
+          setSyncError(COPY.errors.syncLoad);
+          setLoading(false);
+          return;
+        }
+        if (data) {
           const mapped: LocalJournalEntry[] = data.map((d: { id: string; title: string; body: string; visibility: string; author_id: string; created_at: string }) => ({
             id: d.id,
             title: d.title,
@@ -66,10 +76,14 @@ export default function JournalPage() {
             date: new Date(d.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
           }));
           setEntries(mapped);
+          setSyncError(null);
           localStorage.setItem(STORAGE, JSON.stringify(mapped));
         }
       } catch (err) {
         console.warn('Failed to fetch remote journal entries:', err);
+        if (mounted) setSyncError(COPY.errors.syncLoad);
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
 
@@ -90,7 +104,7 @@ export default function JournalPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [me.id, me.display_name, partner.display_name]);
+  }, [me.id, me.display_name, partner.display_name, retryTick]);
 
   async function addEntry(e: React.FormEvent) {
     e.preventDefault();
@@ -170,6 +184,16 @@ export default function JournalPage() {
       />
 
       <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <ListStateBanner
+        error={syncError}
+        onRetry={() => {
+          setSyncError(null);
+          setLoading(true);
+          setRetryTick((n) => n + 1);
+        }}
+        showUnpaired
+        paired={Boolean(pairCode)}
+      />
       <Card variant="glow" className="space-y-3 text-left">
         <form onSubmit={addEntry} className="space-y-3">
           <input
@@ -243,7 +267,9 @@ export default function JournalPage() {
       </Card>
 
       <div className="space-y-3">
-        {visibleEntries.length === 0 ? (
+        {loading && visibleEntries.length === 0 ? (
+          <ListSkeleton variant="cards" count={3} />
+        ) : visibleEntries.length === 0 ? (
           <EmptyState
             icon="💌"
             title={COPY.journal.emptyTitle}

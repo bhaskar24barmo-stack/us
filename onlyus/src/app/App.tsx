@@ -54,6 +54,7 @@ const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'));
 const DesignLabPage = lazy(() => import('@/features/settings/DesignLabPage'));
+const PrivacyPage = lazy(() => import('@/features/settings/PrivacyPage'));
 
 function RouteLoader() {
   return (
@@ -101,6 +102,7 @@ function AppRoutes({
                 <Route path="/forgot" element={<ForgotPasswordPage />} />
                 <Route path="/reset" element={<ResetPasswordPage />} />
                 <Route path="/design-lab" element={<DesignLabPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </Suspense>
@@ -330,7 +332,13 @@ export default function App() {
             className={`relative h-full w-full max-w-[1360px] md:h-[calc(100dvh-2rem)] md:rounded-[28px] md:border md:border-[var(--border-subtle)] md:shadow-[0_28px_90px_rgba(0,0,0,0.45)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
           >
             {!currentUserRole || !onboarded ? (
-              <SplashAndOnboarding />
+              typeof window !== 'undefined' && window.location.pathname === '/privacy' ? (
+                <Suspense fallback={<RouteLoader />}>
+                  <PrivacyPage />
+                </Suspense>
+              ) : (
+                <SplashAndOnboarding />
+              )
             ) : (
               <LockGate>
                 <div className="relative h-full w-full overflow-hidden">

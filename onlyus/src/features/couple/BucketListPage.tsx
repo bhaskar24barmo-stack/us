@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ListSkeleton, ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
@@ -29,10 +30,13 @@ function loadCachedBucket(): BucketItem[] {
 
 export default function BucketListPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles } = useAppStore();
+  const { currentUserRole, profiles, pairCode } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
   const [items, setItems] = useState<BucketItem[]>(() => loadCachedBucket());
   const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(() => Boolean(supabase) && loadCachedBucket().length === 0);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   // Fetch from Supabase on mount and listen to realtime updates
   useEffect(() => {
@@ -48,7 +52,13 @@ export default function BucketListPage() {
           .eq('conversation_id', CONVERSATION_ID)
           .order('created_at', { ascending: false });
 
-        if (!error && data && mounted) {
+        if (!mounted) return;
+        if (error) {
+          setSyncError(COPY.errors.syncLoad);
+          setLoading(false);
+          return;
+        }
+        if (data) {
           const mapped: BucketItem[] = data.map((d: { id: string; title: string; done_at: string | null; done_by: string | null }) => {
             const partnerRole = currentUserRole === 'me' ? 'partner' : 'me';
             const partnerName = profiles[partnerRole].display_name;
@@ -61,10 +71,14 @@ export default function BucketListPage() {
             };
           });
           setItems(mapped);
+          setSyncError(null);
           localStorage.setItem(STORAGE, JSON.stringify(mapped));
         }
       } catch (err) {
         console.warn('Failed to fetch remote bucket list:', err);
+        if (mounted) setSyncError(COPY.errors.syncLoad);
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
 
@@ -85,7 +99,7 @@ export default function BucketListPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [currentUserRole, me.id, me.display_name, profiles]);
+  }, [currentUserRole, me.id, me.display_name, profiles, retryTick]);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -200,7 +214,20 @@ export default function BucketListPage() {
         </Button>
       </form>
 
-      {items.length === 0 ? (
+      <ListStateBanner
+        error={syncError}
+        onRetry={() => {
+          setSyncError(null);
+          setLoading(true);
+          setRetryTick((n) => n + 1);
+        }}
+        showUnpaired
+        paired={Boolean(pairCode)}
+      />
+
+      {loading && items.length === 0 ? (
+        <ListSkeleton variant="list" count={3} />
+      ) : items.length === 0 ? (
         <EmptyState
           icon="✨"
           title={COPY.bucketList.emptyTitle}

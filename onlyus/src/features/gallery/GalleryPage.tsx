@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Camera, ChevronRight, ImagePlus, Play, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
@@ -23,6 +24,7 @@ export default function GalleryPage() {
   const [filter, setFilter] = useState<'all' | 'photos' | 'videos' | 'favorites'>('all');
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const chatMediaItems = useMemo(
@@ -96,6 +98,7 @@ export default function GalleryPage() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setUploadError(null);
     try {
       const compressed = await compressImage(file, 2048, 0.82);
       const reader = new FileReader();
@@ -112,7 +115,7 @@ export default function GalleryPage() {
       };
       reader.readAsDataURL(compressed.blob);
     } catch {
-      // Fallback if image decode fails
+      setUploadError(COPY.errors.upload);
     }
   }
 
@@ -143,6 +146,14 @@ export default function GalleryPage() {
       />
 
       <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        <ListStateBanner
+          error={uploadError}
+          onRetry={() => {
+            setUploadError(null);
+            fileRef.current?.click();
+          }}
+        />
+
         {/* Single 120dp Hero Strip: On This Day */}
         {onThisDayItem && !query && filter === 'all' && (
           <Card

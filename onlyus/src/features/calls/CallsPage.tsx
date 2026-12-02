@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from 'lucide-react';
 import AvatarBubble from '@/components/AvatarBubble';
+import { ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
@@ -16,7 +17,7 @@ function formatDur(sec?: number) {
 }
 
 export default function CallsPage() {
-  const { currentUserRole, profiles, calls, startCall } = useAppStore();
+  const { currentUserRole, profiles, calls, pairCode, startCall } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
@@ -25,6 +26,7 @@ export default function CallsPage() {
 
   return (
     <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-5 no-scrollbar">
+      <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold bg-love-gradient bg-clip-text text-transparent">

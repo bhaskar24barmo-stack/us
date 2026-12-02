@@ -12,6 +12,7 @@ import {
   Circle,
   Trash2,
 } from 'lucide-react';
+import { ListStateBanner } from '@/components/ListStateGuard';
 import RealEmoji from '@/components/RealEmoji';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
@@ -237,6 +238,8 @@ export default function DatePlannerPage() {
       />
 
       <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        <ListStateBanner />
+
         {/* Filter Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {(['all', 'planned', 'idea', 'completed'] as const).map((tab) => (

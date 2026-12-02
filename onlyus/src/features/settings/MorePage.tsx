@@ -6,11 +6,15 @@ import {
   Info,
   Lock,
   Palette,
+  Shield,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
 import WhatsNewSheet from '@/components/WhatsNewSheet';
+import { COPY } from '@/copy';
+import { Button } from '@/design-system/Button';
+import { Sheet } from '@/design-system/Sheet';
 import { APP_VERSION, DESIGN_VERSION } from '@/design-system/tokens';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -18,12 +22,14 @@ import { exportCoupleDataToZip } from '@/services/backupExport';
 import { useAppStore } from '@/stores/useAppStore';
 
 export default function MorePage({ onOpenNotifications }: { onOpenNotifications: () => void }) {
+  const navigate = useNavigate();
   const { currentUserRole, profiles, settings, messages, calls } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
   const [diagCopied, setDiagCopied] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   async function handleExport() {
     setIsExporting(true);
@@ -182,6 +188,24 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
           <div className="ml-12 border-t border-[var(--border-subtle)]" />
           <button
             type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Shield className="h-5 w-5 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--text-primary)]">{COPY.privacy.title}</div>
+                <div className="text-xs text-[var(--text-muted)] truncate">
+                  Private encryption, RLS &amp; account deletion
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
+          </button>
+
+          <div className="ml-12 border-t border-[var(--border-subtle)]" />
+          <button
+            type="button"
             onClick={copyDiagnosticReport}
             className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors text-left"
           >
@@ -199,6 +223,44 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
         </div>
 
         <WhatsNewSheet forceOpen={tourOpen} onClose={() => setTourOpen(false)} />
+
+        <Sheet
+          open={privacyOpen}
+          onClose={() => setPrivacyOpen(false)}
+          title={COPY.privacy.title}
+        >
+          <div className="space-y-4 text-left">
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              {COPY.privacy.desc}
+            </p>
+            <ul className="space-y-2.5 text-xs text-[var(--text-muted)] leading-relaxed list-disc pl-4">
+              {COPY.privacy.summaryBullets.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <div className="pt-2 flex flex-col gap-2">
+              <a
+                href={COPY.privacy.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] w-full rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-subtle)] px-4 flex items-center justify-center text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+              >
+                Open Full Privacy Policy
+              </a>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setPrivacyOpen(false);
+                  navigate('/settings/security');
+                }}
+                className="w-full text-xs font-semibold"
+              >
+                {COPY.account.deleteTitle}
+              </Button>
+            </div>
+          </div>
+        </Sheet>
       </div>
     </div>
   );

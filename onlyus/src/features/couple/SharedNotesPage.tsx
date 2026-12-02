@@ -9,6 +9,7 @@ import {
   Trash2,
   StickyNote,
 } from 'lucide-react';
+import { ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
@@ -63,7 +64,7 @@ const COLOR_MAP = {
 
 export default function SharedNotesPage() {
   const navigate = useNavigate();
-  const { profiles, currentUserRole } = useAppStore();
+  const { profiles, currentUserRole, pairCode } = useAppStore();
   const partnerName = profiles[currentUserRole === 'me' ? 'partner' : 'me'].display_name;
 
   const [notes, setNotes] = useState<SharedNote[]>(() => {
@@ -195,6 +196,8 @@ export default function SharedNotesPage() {
           <Plus className="h-4 w-4" /> New Note
         </Button>
       </div>
+
+      <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
 
       {/* Search Input */}
       <div className="relative">

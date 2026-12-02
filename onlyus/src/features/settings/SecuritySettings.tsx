@@ -1,9 +1,12 @@
-import { ArrowLeft, ShieldCheck, Smartphone, Lock, Fingerprint } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Smartphone, Lock, Fingerprint, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
+import { Sheet } from '@/design-system/Sheet';
 import { COPY } from '@/copy';
+import { isValidPin, normalizePinInput } from '@/lib/pin';
+import { deleteMyAccountAndLocalData } from '@/services/account';
 import { useAuth } from '@/features/auth/authStore';
 import { useLock } from '@/features/lock/lockStore';
 import { currentDeviceId, listDevices, revokeDevice } from '@/services/devices';
@@ -23,24 +26,41 @@ export default function SecuritySettings() {
   const [pin, setPin] = useState('');
   const [note, setNote] = useState('');
   const [devices, setDevices] = useState<Device[]>([]);
+  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const refresh = () =>
     listDevices()
       .then(setDevices)
-      .catch(() => setNote('Could not load devices'));
+      .catch(() => setNote(COPY.errors.devicesLoad));
 
   useEffect(() => {
     void refresh();
   }, []);
 
   async function togglePin() {
-    if (!/^\d{6}$/.test(pin)) return setNote('Enter exactly 6 digits');
-    if (lock.enabled) setNote((await lock.removePin(pin)) ? 'PIN removed' : 'Wrong PIN');
+    if (!isValidPin(pin)) return setNote(COPY.security.pinDigitsError);
+    if (lock.enabled) setNote((await lock.removePin(pin)) ? COPY.security.pinRemovedStatus : COPY.security.wrongPinStatus);
     else {
       await lock.setPin(pin);
-      setNote('PIN set');
+      setNote(COPY.security.pinSetStatus);
     }
     setPin('');
+  }
+
+  async function handleConfirmDeleteAccount() {
+    if (deleteConfirmText.trim().toUpperCase() !== COPY.account.deleteKeyword) return;
+    setDeletingAccount(true);
+    const res = await deleteMyAccountAndLocalData();
+    setDeletingAccount(false);
+    if (!res.ok) {
+      setNote(res.error ?? COPY.errors.accountDelete);
+      return;
+    }
+    setDeleteSheetOpen(false);
+    await signOut();
+    navigate('/login', { replace: true });
   }
 
   return (
@@ -70,7 +90,7 @@ export default function SecuritySettings() {
           inputMode="numeric"
           maxLength={6}
           value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+          onChange={(e) => setPin(normalizePinInput(e.target.value))}
           placeholder={lock.enabled ? 'Enter 6-digit PIN to remove' : 'Choose 6-digit PIN'}
           className="w-full rounded-2xl bg-white/5 border border-white/15 px-4 py-3 outline-none focus:border-rose-glow text-white text-sm"
         />
@@ -174,11 +194,76 @@ export default function SecuritySettings() {
         </Button>
       </div>
 
+      <Card variant="glass" className="p-4 space-y-3 border border-[var(--border-subtle)]">
+        <div className="flex items-center gap-2 text-[var(--text-danger)]">
+          <Trash2 className="h-4 w-4 shrink-0" />
+          <h2 className="font-semibold text-sm">{COPY.account.deleteTitle}</h2>
+        </div>
+        <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+          {COPY.account.deleteDesc}
+        </p>
+        <Button
+          variant="danger"
+          size="md"
+          onClick={() => {
+            setDeleteConfirmText('');
+            setDeleteSheetOpen(true);
+          }}
+          className="w-full text-xs font-semibold"
+        >
+          {COPY.account.deleteAction}
+        </Button>
+      </Card>
+
       {note && (
         <p role="status" className="text-center text-xs text-white/70 py-2">
           {note}
         </p>
       )}
+
+      <Sheet
+        open={deleteSheetOpen}
+        onClose={() => {
+          if (!deletingAccount) setDeleteSheetOpen(false);
+        }}
+        title={COPY.account.deleteTitle}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+            {COPY.account.deleteConfirmPrompt}
+          </p>
+          <input
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder={COPY.account.deleteKeyword}
+            autoCapitalize="characters"
+            className="w-full rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-strong)] px-4 py-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--text-danger)]"
+          />
+          <div className="flex gap-2.5">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setDeleteSheetOpen(false)}
+              disabled={deletingAccount}
+              className="flex-1 text-xs font-semibold"
+            >
+              {COPY.actions.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              onClick={handleConfirmDeleteAccount}
+              disabled={
+                deletingAccount ||
+                deleteConfirmText.trim().toUpperCase() !== COPY.account.deleteKeyword
+              }
+              className="flex-1 text-xs font-semibold"
+            >
+              {deletingAccount ? COPY.account.deleting : COPY.account.deleteAction}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 }

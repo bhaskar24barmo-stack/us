@@ -1,5 +1,8 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import { computeRetryDelayMs, flushOutboxQueue } from '@/lib/outbox';
 import type { OutboxItem } from '@/types/models';
+
+export { computeRetryDelayMs };
 
 export type OutboxStatus = 'queued' | 'sending' | 'sent' | 'failed';
 export type OutboxListener = (clientId: string, status: OutboxStatus, error?: string) => void;
@@ -99,24 +102,24 @@ export async function retryOutboxItem(
 export async function flushOutbox(
   sendFn: (item: OutboxItem) => Promise<{ ok: boolean; error?: string }>
 ): Promise<void> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return;
-  }
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+  if (!isOnline) return;
+
   const items = await getOutboxItems();
   for (const item of items) {
     if (item.status === 'sending') continue;
     notify(item.client_id, 'sending');
     await updateOutboxItem(item.client_id, { status: 'sending' });
-    const res = await sendFn(item);
-    if (res.ok) {
+    const summary = await flushOutboxQueue([item], sendFn, true);
+    if (summary.sentIds.includes(item.client_id)) {
       await removeOutboxItem(item.client_id);
       notify(item.client_id, 'sent');
     } else {
-      const attempts = (item.attempts || 0) + 1;
-      const lastError = res.error ?? 'Network error';
+      const failed = summary.queue[0];
+      const lastError = failed?.lastError ?? 'Network error';
       await updateOutboxItem(item.client_id, {
         status: 'failed',
-        attempts,
+        attempts: failed?.attempts ?? (item.attempts || 0) + 1,
         lastError,
       });
       notify(item.client_id, 'failed', lastError);
