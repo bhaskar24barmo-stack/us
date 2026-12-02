@@ -28,7 +28,7 @@ import type { ChatThemeId, WallpaperId } from '@/types/models';
 
 const CHAT_THEMES: Array<{ id: ChatThemeId; label: string; colors: string }> = [
   { id: 'midnight-purple', label: 'Midnight Purple', colors: 'from-violet-600 to-indigo-700' },
-  { id: 'rose-pink', label: 'Rose Pink', colors: 'from-[#ff4d8d] to-[#8b5cf6]' },
+  { id: 'rose-pink', label: 'Rose Pink', colors: 'from-rose-500 to-violet-500' },
   { id: 'ocean-blue', label: 'Ocean Blue', colors: 'from-sky-500 to-indigo-600' },
   { id: 'amoled-black', label: 'AMOLED Black', colors: 'from-zinc-800 to-zinc-950' },
   { id: 'sunset', label: 'Sunset', colors: 'from-rose-500 to-amber-500' },

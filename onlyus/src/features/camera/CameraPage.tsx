@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CONVERSATION_ID } from '@/data/demoData';
+import { DEFAULT_ACCENT_COLOR, DRAW_PALETTE } from '@/design-system/tokens';
 import { uploadPrivateMedia } from '@/services/mediaStorage';
 import { enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
 import { sendOutboxMessageToSupabase } from '@/services/chatSync';
@@ -68,7 +69,7 @@ export default function CameraPage() {
   const [rotation, setRotation] = useState(0);
   const [squareCrop, setSquareCrop] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
-  const [drawColor, setDrawColor] = useState('#ff4d8d');
+  const [drawColor, setDrawColor] = useState<string>(DEFAULT_ACCENT_COLOR);
   const isDrawingRef = useRef(false);
 
   async function initCamera(mode: 'user' | 'environment') {
@@ -698,7 +699,7 @@ export default function CameraPage() {
           <div className="p-3 space-y-2.5 glass-strong border-t border-white/10">
             {drawMode && (
               <div className="flex items-center gap-2 justify-center">
-                {['#ff4d8d', '#8b5cf6', '#ffffff', '#fbbf24', '#34d399'].map((col) => (
+                {DRAW_PALETTE.map((col) => (
                   <button
                     key={col}
                     onClick={() => setDrawColor(col)}

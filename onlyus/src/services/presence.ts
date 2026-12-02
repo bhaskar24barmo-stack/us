@@ -27,6 +27,12 @@ export function formatWhatsAppLastSeen(online: boolean, lastSeenIso: string): st
 }
 
 export function generatePairCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return `ONLYUS-${Array.from(bytes, (b) => chars[b % chars.length]).join('')}`;
+  }
   const num = Math.floor(100000 + Math.random() * 900000);
   return `ONLYUS-${num}`;
 }
@@ -52,7 +58,7 @@ export class OpenPresenceClient {
     onIncomingMessage?: (msg: Message) => void
   ) {
     this.role = role;
-    this.roomCode = (roomCode || 'ONLYUS-849210').trim().toUpperCase();
+    this.roomCode = (roomCode || generatePairCode()).trim().toUpperCase();
     this.onPartnerUpdate = onPartnerUpdate;
     this.onIncomingMessage = onIncomingMessage;
   }

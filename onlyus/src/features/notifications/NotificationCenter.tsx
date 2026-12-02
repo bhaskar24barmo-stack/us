@@ -46,7 +46,7 @@ export function ToastStack() {
               dismissToast(t.id);
               navigate(t.kind === 'missed_call' ? '/calls' : '/chats');
             }}
-            className="w-full max-w-[390px] bg-[#161024]/95 backdrop-blur-xl rounded-2xl px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65)] border border-rose-glow/30 pointer-events-auto cursor-pointer flex items-center gap-3"
+            className="w-full max-w-[390px] glass-strong rounded-[20px] px-3.5 py-2.5 border border-[var(--border-strong)] pointer-events-auto cursor-pointer flex items-center gap-3"
           >
             <div className="h-9 w-9 rounded-full bg-love-gradient flex items-center justify-center shrink-0 shadow-glow-pink">
               <Heart className="h-4 w-4 text-white fill-white" />

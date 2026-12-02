@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { THEME_META } from '@/design-system/tokens';
 import { realtimeManager } from '@/services/realtimeManager';
 
 export const isNativeAndroid = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -18,7 +19,7 @@ export async function initNativeShell(onBackNavigate?: () => boolean): Promise<(
 
   try {
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0b0614' });
+    await StatusBar.setBackgroundColor({ color: THEME_META.dark.bgHex });
   } catch {
     // Ignore on unsupported devices
   }

@@ -303,7 +303,8 @@ export default function ActiveCallOverlay() {
             <div
               className="absolute inset-0 scale-125 blur-3xl"
               style={{
-                background: `radial-gradient(circle at 50% 50%, ${partner.accent_color || '#ff4d8d'}, #05020a 75%)`,
+                background:
+                  'radial-gradient(circle at 50% 50%, var(--accent-primary), var(--surface-canvas) 75%)',
               }}
             />
           </div>

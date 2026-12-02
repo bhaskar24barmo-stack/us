@@ -1,10 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COPY } from '@/copy';
 import {
+  ACCENT_PALETTE,
   Button,
   Card,
+  DEFAULT_ACCENT_COLOR,
   DESIGN_VERSION,
   EmptyState,
   Input,
@@ -150,5 +154,51 @@ describe('Design System & Theme Parity', () => {
     expect(COPY.outbox.sending).toBe('Sending...');
     expect(COPY.outbox.sent).toBe('Sent');
     expect(COPY.outbox.failed.toLowerCase()).toBe('failed, tap to retry');
+  });
+
+  it('enforces token purity (zero #hex in src/features), no hardcoded default pair code, and v2.0.0 docs sync', () => {
+    const appRoot = path.resolve(__dirname, '../../..');
+    const srcRoot = path.join(appRoot, 'src');
+    const featuresRoot = path.join(srcRoot, 'features');
+
+    expect(ACCENT_PALETTE.length).toBeGreaterThan(0);
+    expect(ACCENT_PALETTE).toContain(DEFAULT_ACCENT_COLOR);
+
+    const agentsMd = fs.readFileSync(path.join(appRoot, 'AGENTS.md'), 'utf8');
+    const changelogMd = fs.readFileSync(path.join(appRoot, 'design', 'CHANGELOG.md'), 'utf8');
+    expect(agentsMd.length).toBeGreaterThan(0);
+    expect(changelogMd).toContain(`v${DESIGN_VERSION}`);
+
+    const collectFiles = (dir: string, exts: string[]): string[] => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const files: string[] = [];
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...collectFiles(fullPath, exts));
+        } else if (exts.some((ext) => entry.name.endsWith(ext))) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    };
+
+    const hexMatches: string[] = [];
+    for (const file of collectFiles(featuresRoot, ['.ts', '.tsx', '.css'])) {
+      const content = fs.readFileSync(file, 'utf8');
+      const found = content.match(/#[0-9a-fA-F]{3,8}\b/g);
+      if (found) hexMatches.push(`${path.relative(appRoot, file)}: ${found.join(', ')}`);
+    }
+    expect(hexMatches).toEqual([]);
+
+    const defaultPairMatches: string[] = [];
+    for (const file of collectFiles(srcRoot, ['.ts', '.tsx'])) {
+      if (file.includes('designSystem.test.tsx')) continue;
+      const content = fs.readFileSync(file, 'utf8');
+      if (content.includes('ONLYUS-849210')) {
+        defaultPairMatches.push(path.relative(appRoot, file));
+      }
+    }
+    expect(defaultPairMatches).toEqual([]);
   });
 });

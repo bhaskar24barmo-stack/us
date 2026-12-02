@@ -327,7 +327,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     setPairCode(code) {
-      const normalized = code.trim().toUpperCase() || 'ONLYUS-849210';
+      const normalized = code.trim().toUpperCase();
+      if (!normalized) return;
       const convId = `conv-${normalized.toLowerCase()}`;
       set({ pairCode: normalized, conversationId: convId });
       sync({ pairCode: normalized, conversationId: convId });

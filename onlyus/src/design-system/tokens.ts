@@ -6,6 +6,10 @@
 export const APP_VERSION = '1.0.0';
 export const DESIGN_VERSION = '2.0.0';
 
+export const DEFAULT_ACCENT_COLOR = '#e11d48';
+export const ACCENT_PALETTE = ['#e11d48', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#fb7185'] as const;
+export const DRAW_PALETTE = ['#e11d48', '#8b5cf6', '#ffffff', '#fbbf24', '#34d399'] as const;
+
 export const TOKENS = {
   // Theme Modes
   themes: ['dark', 'cream', 'rose', 'ocean', 'emerald', 'auto'] as const,
