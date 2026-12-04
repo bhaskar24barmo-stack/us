@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { broadcastCallSignal, subscribeCallSignals } from '@/services/callSignaling';
+import { mapRowToMessage } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
+import { validateMediaFile } from '@/services/mediaStorage';
 import { OpenPresenceClient } from '@/services/presence';
+import { useAppStore } from '@/stores/useAppStore';
 import type { Message } from '@/types/models';
 
 class FakeBroadcastChannel {
@@ -113,5 +116,91 @@ describe('Unified connection architecture', () => {
     clientA.stop();
     clientB.stop();
     vi.unstubAllGlobals();
+  });
+
+  it('maps reactions, reply_preview, and storage_path from database message rows', () => {
+    const mapped = mapRowToMessage({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      conversation_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      sender_id: '11111111-1111-4111-8111-111111111111',
+      client_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      kind: 'image',
+      body: 'Sunset snap',
+      reply_to_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      payload: {
+        media: {
+          id: 'med-1',
+          type: 'image',
+          url: 'https://example.com/signed.jpg',
+          storage_path: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/11111111/photo.jpg',
+        },
+        reply_preview: {
+          id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          sender_id: '11111111-1111-4111-8111-111111111111',
+          kind: 'text',
+          body: 'Look outside',
+        },
+      },
+      message_reactions: [
+        { emoji: '❤️', user_id: '22222222-2222-4222-8222-222222222222', created_at: '2026-12-05T00:00:00Z' },
+      ],
+      created_at: '2026-12-05T00:01:00Z',
+    });
+
+    expect(mapped.media?.storage_path).toBe('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/11111111/photo.jpg');
+    expect(mapped.reply_preview?.body).toBe('Look outside');
+    expect(mapped.reactions).toHaveLength(1);
+    expect(mapped.reactions[0].emoji).toBe('❤️');
+  });
+
+  it('creates self-replies with immediate matching UUID ids and updates realtime reactions', () => {
+    useAppStore.setState({ currentUserRole: 'me' });
+    const first = useAppStore.getState().sendMessage({ kind: 'text', body: 'Initial note' });
+    expect(UUID_RE.test(first.id)).toBe(true);
+    expect(first.id).toBe(first.client_id);
+
+    const selfReply = useAppStore.getState().sendMessage({
+      kind: 'text',
+      body: 'Follow-up to myself',
+      reply_to_id: first.id,
+    });
+    expect(selfReply.reply_to_id).toBe(first.id);
+    expect(selfReply.reply_preview?.body).toBe('Initial note');
+
+    useAppStore.getState().receiveReactionEvent('INSERT', {
+      message_id: first.id,
+      user_id: '22222222-2222-4222-8222-222222222222',
+      emoji: '🔥',
+    });
+    const afterInsert = useAppStore.getState().messages.find((m) => m.id === first.id);
+    expect(afterInsert?.reactions.some((r) => r.emoji === '🔥')).toBe(true);
+
+    useAppStore.getState().receiveReactionEvent('DELETE', {
+      message_id: first.id,
+      user_id: '22222222-2222-4222-8222-222222222222',
+      emoji: '🔥',
+    });
+    const afterDelete = useAppStore.getState().messages.find((m) => m.id === first.id);
+    expect(afterDelete?.reactions.some((r) => r.emoji === '🔥')).toBe(false);
+  });
+
+  it('validates normalized photo/voice MIME types and file extension fallbacks', () => {
+    const jpgCheck = validateMediaFile(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpg' }));
+    expect(jpgCheck.ok).toBe(true);
+    if (jpgCheck.ok) expect(jpgCheck.mimeType).toBe('image/jpeg');
+
+    const heicCheck = validateMediaFile(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/heic' }));
+    expect(heicCheck.ok).toBe(true);
+
+    const opusVoiceCheck = validateMediaFile(
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/webm;codecs=opus' })
+    );
+    expect(opusVoiceCheck.ok).toBe(true);
+    if (opusVoiceCheck.ok) expect(opusVoiceCheck.mimeType).toBe('audio/webm');
+
+    const namedFile = new File([new Uint8Array([1, 2, 3])], 'voice-note.m4a', { type: '' });
+    const extFallbackCheck = validateMediaFile(namedFile);
+    expect(extFallbackCheck.ok).toBe(true);
+    if (extFallbackCheck.ok) expect(extFallbackCheck.mimeType).toBe('audio/mp4');
   });
 });

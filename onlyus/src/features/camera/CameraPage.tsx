@@ -18,11 +18,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CONVERSATION_ID } from '@/data/demoData';
 import { DEFAULT_ACCENT_COLOR, DRAW_PALETTE } from '@/design-system/tokens';
 import { uploadPrivateMedia } from '@/services/mediaStorage';
 import { enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
-import { sendOutboxMessageToSupabase } from '@/services/chatSync';
+import { generateMessageUuid, sendOutboxMessageToSupabase } from '@/services/chatSync';
+import { UUID_RE } from '@/services/connectionEngine';
 import { useAppStore } from '@/stores/useAppStore';
 
 const FILTERS = [
@@ -36,7 +36,7 @@ const FILTERS = [
 
 export default function CameraPage() {
   const navigate = useNavigate();
-  const { sendMessage, addMemory, currentUserRole, profiles } = useAppStore();
+  const { sendMessage, patchMessageMedia, addMemory, currentUserRole, conversationId, profiles } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
 
@@ -259,6 +259,11 @@ export default function CameraPage() {
     if (!preview) return;
     let finalUrl = preview.url;
     let finalIsObject = preview.isObjectUrl;
+    const clientId = generateMessageUuid();
+    const mediaId = `snap-${Date.now()}`;
+    const snapCaption = caption.trim() || undefined;
+    const filterName = FILTERS[filterIdx].name;
+    let uploadBlob: Blob | null = null;
 
     if (preview.type === 'image') {
       try {
@@ -292,80 +297,81 @@ export default function CameraPage() {
           }
           const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.88));
           if (blob) {
+            uploadBlob = blob;
             finalUrl = URL.createObjectURL(blob);
             finalIsObject = true;
-
-            // Upload snap to Supabase Storage & Database
-            const clientId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${Date.now()}`;
-            const mediaId = `snap-${Date.now()}`;
-            void (async () => {
-              try {
-                const res = await uploadPrivateMedia({
-                  conversationId: CONVERSATION_ID,
-                  ownerId: me.id,
-                  file: blob,
-                });
-                const permanentUrl = 'signedUrl' in res ? res.signedUrl : finalUrl;
-                await enqueueOutbox({
-                  client_id: clientId,
-                  conversation_id: CONVERSATION_ID,
-                  sender_id: me.id,
-                  kind: 'image',
-                  body: caption.trim() || null,
-                  reply_to_id: null,
-                  expires_at: null,
-                  payload: {
-                    media: {
-                      id: mediaId,
-                      type: 'image',
-                      url: permanentUrl,
-                      caption: caption.trim() || undefined,
-                      filter: FILTERS[filterIdx].name,
-                    },
-                    is_snap: true,
-                  },
-                  status: 'pending',
-                  attempts: 0,
-                  created_at: new Date().toISOString(),
-                });
-                await flushOutbox(sendOutboxMessageToSupabase);
-              } catch (err) {
-                console.warn('Camera snap upload failed:', err);
-              }
-            })();
           }
         }
       } catch {
-        // Fallback to original preview URL
+        // Fallback to fetching preview blob below
       }
-    } else if (preview.type === 'video') {
-      const clientId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${Date.now()}`;
-      const mediaId = `snap-vid-${Date.now()}`;
+    }
+
+    if (!uploadBlob) {
+      try {
+        const resp = await fetch(preview.url);
+        uploadBlob = await resp.blob();
+      } catch {
+        uploadBlob = null;
+      }
+    }
+
+    sendMessage({
+      client_id: clientId,
+      kind: preview.type,
+      body: caption.trim() || null,
+      media: {
+        id: mediaId,
+        type: preview.type,
+        url: finalUrl,
+        caption: snapCaption,
+        filter: filterName,
+        isObjectUrl: finalIsObject,
+      },
+    });
+
+    if (uploadBlob && UUID_RE.test(conversationId)) {
+      const blobToUpload = uploadBlob;
+      const memoryNote = caption.trim() || 'Shot with ONLYUS Camera';
+      const memoryTitle = caption.trim() || 'Captured Moment';
       void (async () => {
         try {
-          const resp = await fetch(preview.url);
-          const blob = await resp.blob();
           const res = await uploadPrivateMedia({
-            conversationId: CONVERSATION_ID,
+            conversationId,
             ownerId: me.id,
-            file: blob,
+            file: blobToUpload,
           });
-          const permanentUrl = 'signedUrl' in res ? res.signedUrl : preview.url;
+          if ('error' in res) {
+            patchMessageMedia(clientId, {
+              url: finalUrl,
+              isObjectUrl: finalIsObject,
+              status: 'failed',
+              lastError: res.error,
+            });
+            return;
+          }
+          patchMessageMedia(clientId, {
+            url: res.signedUrl,
+            storage_path: res.storagePath,
+            isObjectUrl: false,
+            status: 'sent',
+          });
           await enqueueOutbox({
             client_id: clientId,
-            conversation_id: CONVERSATION_ID,
+            conversation_id: conversationId,
             sender_id: me.id,
-            kind: 'video',
+            kind: preview.type,
             body: caption.trim() || null,
             reply_to_id: null,
             expires_at: null,
             payload: {
               media: {
                 id: mediaId,
-                type: 'video',
-                url: permanentUrl,
-                caption: caption.trim() || undefined,
-                filter: FILTERS[filterIdx].name,
+                type: preview.type,
+                url: res.signedUrl,
+                storage_path: res.storagePath,
+                caption: snapCaption,
+                filter: filterName,
               },
               is_snap: true,
             },
@@ -374,25 +380,21 @@ export default function CameraPage() {
             created_at: new Date().toISOString(),
           });
           await flushOutbox(sendOutboxMessageToSupabase);
+          if (saveToMemories && preview.type === 'image') {
+            addMemory({
+              title: memoryTitle,
+              date: new Date().toISOString().slice(0, 10),
+              note: memoryNote,
+              image_url: res.signedUrl,
+              storage_path: res.storagePath,
+              favorite: true,
+            });
+          }
         } catch (err) {
-          console.warn('Video snap upload failed:', err);
+          console.warn('Camera snap upload failed:', err);
         }
       })();
-    }
-
-    sendMessage({
-      kind: preview.type,
-      body: caption.trim() || null,
-      media: {
-        id: `snap-${Date.now()}`,
-        type: preview.type,
-        url: finalUrl,
-        caption: caption.trim() || undefined,
-        filter: FILTERS[filterIdx].name,
-        isObjectUrl: finalIsObject,
-      },
-    });
-    if (saveToMemories && preview.type === 'image') {
+    } else if (saveToMemories && preview.type === 'image') {
       addMemory({
         title: caption.trim() || 'Captured Moment',
         date: new Date().toISOString().slice(0, 10),
@@ -401,6 +403,7 @@ export default function CameraPage() {
         favorite: true,
       });
     }
+
     setPreview(null);
     setCaption('');
     navigate('/chats');

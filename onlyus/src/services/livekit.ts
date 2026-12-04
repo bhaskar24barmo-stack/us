@@ -1,4 +1,4 @@
-import { Room, RoomEvent, Track } from 'livekit-client';
+import { LocalVideoTrack, RemoteTrack, Room, RoomEvent, Track } from 'livekit-client';
 import { supabase } from '@/lib/supabase';
 import type { CallKind } from '@/types/models';
 
@@ -12,6 +12,12 @@ export interface LiveKitRoomStatus {
   mode: 'simulated' | 'livekit';
   roomName: string;
   connectionState: 'disconnected' | 'connecting' | 'connected';
+}
+
+export interface LiveKitConnectCallbacks {
+  onRemoteVideo?: (el: HTMLMediaElement | null) => void;
+  onLocalStream?: (stream: MediaStream | null) => void;
+  onAudioPlaybackChanged?: (canPlayback: boolean) => void;
 }
 
 export function getLiveKitConfig(): LiveKitConfig {
@@ -31,7 +37,6 @@ async function fetchLiveKitToken(
   roomName: string,
   identity: string
 ): Promise<{ token?: string; url?: string } | null> {
-  // 1. Prefer Supabase Edge Function when signed in so couple membership is verified server-side
   if (supabase) {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -49,7 +54,6 @@ async function fetchLiveKitToken(
     }
   }
 
-  // 2. Vercel Serverless API fallback (also supports preview/browser mode)
   try {
     const res = await fetch(
       `${tokenEndpoint}?room=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(identity)}`
@@ -70,6 +74,9 @@ export class LiveKitCallAdapter {
   private room: Room | null = null;
   private state: LiveKitRoomStatus['connectionState'] = 'disconnected';
   private attachedEls: HTMLMediaElement[] = [];
+  private remoteAudioEls: HTMLAudioElement[] = [];
+  private speakerEnabled = true;
+  private audioCb: ((canPlayback: boolean) => void) | undefined;
 
   constructor(roomName = 'onlyus-private-room') {
     this.roomName = roomName;
@@ -84,11 +91,56 @@ export class LiveKitCallAdapter {
     };
   }
 
+  private attachRemoteTrack(
+    track: RemoteTrack,
+    onRemoteVideo?: (el: HTMLMediaElement | null) => void
+  ): void {
+    const el = track.attach();
+    (el as HTMLMediaElement & { playsInline: boolean }).playsInline = true;
+    el.autoplay = true;
+    this.attachedEls.push(el);
+
+    if (track.kind === Track.Kind.Video) {
+      el.muted = true;
+      onRemoteVideo?.(el);
+      void el.play().catch(() => {});
+      return;
+    }
+
+    if (track.kind === Track.Kind.Audio && el instanceof HTMLAudioElement) {
+      el.muted = !this.speakerEnabled;
+      el.volume = this.speakerEnabled ? 1 : 0.2;
+      el.style.display = 'none';
+      document.body.appendChild(el);
+      this.remoteAudioEls.push(el);
+      void el.play().catch(() => {
+        this.audioCb?.(false);
+      });
+    }
+  }
+
+  private buildLocalMediaStream(room: Room): MediaStream | null {
+    const tracks: MediaStreamTrack[] = [];
+    for (const pub of room.localParticipant.trackPublications.values()) {
+      if (pub.track?.mediaStreamTrack) {
+        tracks.push(pub.track.mediaStreamTrack);
+      }
+    }
+    return tracks.length > 0 ? new MediaStream(tracks) : null;
+  }
+
   async connect(
     kind: CallKind,
     identity: string,
-    onRemoteVideo?: (el: HTMLMediaElement | null) => void
+    onRemoteVideoOrCallbacks?: ((el: HTMLMediaElement | null) => void) | LiveKitConnectCallbacks
   ): Promise<LiveKitRoomStatus> {
+    const callbacks: LiveKitConnectCallbacks =
+      typeof onRemoteVideoOrCallbacks === 'function'
+        ? { onRemoteVideo: onRemoteVideoOrCallbacks }
+        : onRemoteVideoOrCallbacks || {};
+
+    this.audioCb = callbacks.onAudioPlaybackChanged;
+
     const cfg = getLiveKitConfig();
     if (!cfg.configured || !cfg.url || !cfg.tokenEndpoint) {
       this.state = 'connected';
@@ -100,35 +152,110 @@ export class LiveKitCallAdapter {
       const data = await fetchLiveKitToken(cfg.tokenEndpoint, this.roomName, identity);
       if (!data?.token) throw new Error('Missing LiveKit token');
 
-      const room = new Room({ adaptiveStream: true, dynacast: true });
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       this.room = room;
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
-        const el = track.attach();
-        this.attachedEls.push(el);
-        if (track.kind === Track.Kind.Video) {
-          onRemoteVideo?.(el);
-        } else if (track.kind === Track.Kind.Audio) {
-          el.style.display = 'none';
-          document.body.appendChild(el);
-        }
+        this.attachRemoteTrack(track, callbacks.onRemoteVideo);
       });
 
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
-        track.detach().forEach((el) => el.remove());
-        if (track.kind === Track.Kind.Video) onRemoteVideo?.(null);
+        const detached = track.detach();
+        detached.forEach((el) => {
+          this.remoteAudioEls = this.remoteAudioEls.filter((a) => a !== el);
+          this.attachedEls = this.attachedEls.filter((x) => x !== el);
+          el.remove();
+        });
+        if (track.kind === Track.Kind.Video) callbacks.onRemoteVideo?.(null);
+      });
+
+      room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        callbacks.onAudioPlaybackChanged?.(room.canPlaybackAudio);
+      });
+
+      room.on(RoomEvent.LocalTrackPublished, () => {
+        callbacks.onLocalStream?.(this.buildLocalMediaStream(room));
       });
 
       await room.connect(data.url || cfg.url, data.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
-      if (kind === 'video') {
-        await room.localParticipant.setCameraEnabled(true);
+
+      // Attach any already-subscribed remote audio/video tracks
+      for (const participant of room.remoteParticipants.values()) {
+        for (const pub of participant.trackPublications.values()) {
+          if (pub.isSubscribed && pub.track) {
+            this.attachRemoteTrack(pub.track as RemoteTrack, callbacks.onRemoteVideo);
+          }
+        }
       }
+
+      // Attempt browser audio unlock right after connecting
+      await room.startAudio().catch(() => {});
+      callbacks.onAudioPlaybackChanged?.(room.canPlaybackAudio);
+
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true);
+      } catch {
+        // Microphone capture may be unavailable or denied
+      }
+
+      if (kind === 'video') {
+        try {
+          await room.localParticipant.setCameraEnabled(true);
+        } catch {
+          // Camera capture may be unavailable or denied
+        }
+      }
+
+      callbacks.onLocalStream?.(this.buildLocalMediaStream(room));
       this.state = 'connected';
     } catch {
       this.state = 'disconnected';
     }
     return this.getStatus();
+  }
+
+  async unlockAudio(): Promise<boolean> {
+    if (!this.room) return true;
+    try {
+      await this.room.startAudio();
+    } catch {
+      // ignore autoplay errors until next user tap
+    }
+    for (const el of this.remoteAudioEls) {
+      el.muted = !this.speakerEnabled;
+      el.volume = this.speakerEnabled ? 1 : 0.2;
+      void el.play().catch(() => {});
+    }
+    const ok = this.room.canPlaybackAudio;
+    this.audioCb?.(ok);
+    return ok;
+  }
+
+  setSpeakerEnabled(enabled: boolean): void {
+    this.speakerEnabled = enabled;
+    for (const el of this.remoteAudioEls) {
+      el.muted = !enabled;
+      el.volume = enabled ? 1 : 0.2;
+      if (enabled && el.paused) {
+        void el.play().catch(() => {});
+      }
+    }
+  }
+
+  async switchCamera(facingMode: 'user' | 'environment'): Promise<void> {
+    const camPub = this.room?.localParticipant.getTrackPublication(Track.Source.Camera);
+    const track = camPub?.track;
+    if (track instanceof LocalVideoTrack) {
+      await track.restartTrack({ facingMode }).catch(() => {});
+    }
   }
 
   setMicMuted(muted: boolean): void {
@@ -142,6 +269,7 @@ export class LiveKitCallAdapter {
   disconnect(): void {
     this.attachedEls.forEach((el) => el.remove());
     this.attachedEls = [];
+    this.remoteAudioEls = [];
     void this.room?.disconnect();
     this.room = null;
     this.state = 'disconnected';

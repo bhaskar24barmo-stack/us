@@ -20,7 +20,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import Ambient3DOrb from '@/components/Ambient3DOrb';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
-import { LiveKitCallAdapter } from '@/services/livekit';
+import { getLiveKitConfig, LiveKitCallAdapter } from '@/services/livekit';
 import { CallSessionController } from '@/services/webrtc';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -48,11 +48,16 @@ export default function ActiveCallOverlay() {
   const [hasLocalVideo, setHasLocalVideo] = useState(false);
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [lkConnected, setLkConnected] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [callHearts, setCallHearts] = useState<Array<{ id: number; x: number; emoji: string }>>([]);
   const [micLevel, setMicLevel] = useState(0);
   const [romanticFilter, setRomanticFilter] = useState<RomanticFilter>('candlelight');
   const [showCallSummary, setShowCallSummary] = useState(false);
   const [summaryDuration, setSummaryDuration] = useState(0);
+
+  const shouldConnectMedia = Boolean(
+    activeCall && (activeCall.direction === 'outgoing' || activeCall.status === 'active')
+  );
 
   // Play gentle romantic chime and haptics on incoming/outgoing ring
   useEffect(() => {
@@ -68,59 +73,47 @@ export default function ActiveCallOverlay() {
   }, [activeCall?.status]);
 
   useEffect(() => {
-    if (!activeCall) {
+    if (!activeCall || !shouldConnectMedia) {
       ctrlRef.current?.dispose();
       ctrlRef.current = null;
       lkRef.current?.disconnect();
       lkRef.current = null;
       const t = setTimeout(() => {
-        setElapsed(0);
-        setMuted(false);
-        setCamOff(false);
+        if (!activeCall) {
+          setElapsed(0);
+          setMuted(false);
+          setCamOff(false);
+          setSpeaker(true);
+          setAudioBlocked(false);
+          setCallHearts([]);
+        }
         setMediaErr(null);
         setHasLocalVideo(false);
         setHasRemoteVideo(false);
         setLkConnected(false);
-        setCallHearts([]);
         setMicLevel(0);
       }, 0);
       return () => clearTimeout(t);
     }
 
+    let disposed = false;
+    let rafId = 0;
+    let audioCtx: AudioContext | null = null;
     const ctrl = new CallSessionController();
     const lkRoomName = coupleId ? `call:${coupleId}` : `onlyus-${pairCode}`;
     const lk = new LiveKitCallAdapter(lkRoomName);
     ctrlRef.current = ctrl;
     lkRef.current = lk;
-    void lk
-      .connect(activeCall.kind, me.id || `${role}-${me.display_name}`, (el) => {
-        const container = remoteMediaRef.current;
-        if (!container) return;
-        container.innerHTML = '';
-        if (el) {
-          el.className = 'h-full w-full object-cover transition-all duration-500';
-          container.appendChild(el);
-          setHasRemoteVideo(true);
-        } else {
-          setHasRemoteVideo(false);
-        }
-      })
-      .then((res) => {
-        setLkConnected(res.mode === 'livekit' && res.connectionState === 'connected');
-      });
 
-    let rafId = 0;
-    let audioCtx: AudioContext | null = null;
-
-    void ctrl.startLocalMedia(activeCall.kind, facing).then(({ stream, error }) => {
-      if (error) setMediaErr(error);
-      const hasVid = Boolean(stream && stream.getVideoTracks().length > 0);
+    function attachMicAnalyserAndLocalVideo(stream: MediaStream | null) {
+      if (disposed || !stream) return;
+      const hasVid = stream.getVideoTracks().length > 0;
       setHasLocalVideo(hasVid);
-      if (stream && localVideoRef.current) {
+      if (localVideoRef.current && hasVid) {
         localVideoRef.current.srcObject = stream;
       }
 
-      if (stream && stream.getAudioTracks().length > 0 && typeof AudioContext !== 'undefined') {
+      if (stream.getAudioTracks().length > 0 && typeof AudioContext !== 'undefined' && !audioCtx) {
         try {
           audioCtx = new AudioContext();
           const source = audioCtx.createMediaStreamSource(stream);
@@ -129,6 +122,7 @@ export default function ActiveCallOverlay() {
           source.connect(analyser);
           const data = new Uint8Array(analyser.frequencyBinCount);
           const tick = () => {
+            if (disposed) return;
             analyser.getByteFrequencyData(data);
             const avg = data.reduce((a, b) => a + b, 0) / data.length;
             setMicLevel(Math.min(1, avg / 90));
@@ -136,19 +130,63 @@ export default function ActiveCallOverlay() {
           };
           tick();
         } catch {
-          // Ignore audio restrictions
+          // Ignore audio analyser restrictions
         }
       }
-    });
+    }
+
+    const lkConfigured = getLiveKitConfig().configured;
+
+    if (lkConfigured) {
+      void lk
+        .connect(activeCall.kind, me.id || `${role}-${me.display_name}`, {
+          onRemoteVideo: (el) => {
+            const container = remoteMediaRef.current;
+            if (!container) return;
+            container.innerHTML = '';
+            if (el) {
+              el.className = 'h-full w-full object-cover transition-all duration-500';
+              container.appendChild(el);
+              setHasRemoteVideo(true);
+            } else {
+              setHasRemoteVideo(false);
+            }
+          },
+          onLocalStream: (stream) => {
+            attachMicAnalyserAndLocalVideo(stream);
+          },
+          onAudioPlaybackChanged: (canPlayback) => {
+            if (!disposed) setAudioBlocked(!canPlayback);
+          },
+        })
+        .then((res) => {
+          if (disposed) return;
+          const connected = res.mode === 'livekit' && res.connectionState === 'connected';
+          setLkConnected(connected);
+          if (!connected) {
+            // Fallback to local camera/mic preview when LiveKit connection fails
+            void ctrl.startLocalMedia(activeCall.kind, facing).then(({ stream, error }) => {
+              if (error) setMediaErr(error);
+              attachMicAnalyserAndLocalVideo(stream);
+            });
+          }
+        });
+    } else {
+      void ctrl.startLocalMedia(activeCall.kind, facing).then(({ stream, error }) => {
+        if (error) setMediaErr(error);
+        attachMicAnalyserAndLocalVideo(stream);
+      });
+    }
 
     return () => {
+      disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       if (audioCtx) void audioCtx.close().catch(() => {});
       ctrl.dispose();
       lk.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- avoid tearing down live media call on profile display changes
-  }, [activeCall?.id, activeCall?.kind, facing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avoid tearing down active LiveKit room on camera flip or profile updates
+  }, [activeCall?.id, activeCall?.kind, shouldConnectMedia]);
 
   useEffect(() => {
     if (!activeCall || activeCall.status !== 'active' || !activeCall.startedAt) return;
@@ -211,11 +249,18 @@ export default function ActiveCallOverlay() {
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+  function handleUnlockAudio() {
+    void lkRef.current?.unlockAudio().then((ok) => {
+      setAudioBlocked(!ok);
+    });
+  }
+
   function handleMute() {
     const next = !muted;
     setMuted(next);
     ctrlRef.current?.setAudioMuted(next);
     lkRef.current?.setMicMuted(next);
+    handleUnlockAudio();
   }
 
   function handleCamToggle() {
@@ -225,8 +270,23 @@ export default function ActiveCallOverlay() {
     lkRef.current?.setCamEnabled(!next);
   }
 
+  function handleSpeakerToggle() {
+    const next = !speaker;
+    setSpeaker(next);
+    lkRef.current?.setSpeakerEnabled(next);
+    if (next) handleUnlockAudio();
+  }
+
   function flipCamera() {
-    setFacing((f) => (f === 'user' ? 'environment' : 'user'));
+    const nextFacing: 'user' | 'environment' = facing === 'user' ? 'environment' : 'user';
+    setFacing(nextFacing);
+    if (lkRef.current && lkConnected) {
+      void lkRef.current.switchCamera(nextFacing);
+    } else if (!getLiveKitConfig().configured && activeCall) {
+      void ctrlRef.current?.startLocalMedia(activeCall.kind, nextFacing).then(({ stream }) => {
+        if (stream && localVideoRef.current) localVideoRef.current.srcObject = stream;
+      });
+    }
   }
 
   // Floating summary modal after call ends
@@ -275,7 +335,10 @@ export default function ActiveCallOverlay() {
       <motion.div
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        onClick={() => toggleMinimizeCall(false)}
+        onClick={() => {
+          toggleMinimizeCall(false);
+          handleUnlockAudio();
+        }}
         className="fixed bottom-24 right-4 z-50 glass-strong rounded-2xl p-2.5 flex items-center gap-3 shadow-glow-pink border border-rose-glow/50 cursor-pointer"
       >
         <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -296,6 +359,9 @@ export default function ActiveCallOverlay() {
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.96 }}
+        onPointerDown={() => {
+          if (audioBlocked) handleUnlockAudio();
+        }}
         className="fixed inset-0 z-50 bg-ink-950 bg-midnight-radial flex flex-col justify-between pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] px-5 select-none"
       >
         {/* Full-Screen Romantic Ringing Backdrop */}
@@ -312,8 +378,8 @@ export default function ActiveCallOverlay() {
         )}
 
         {/* Top Controls */}
-        <div className="flex items-center justify-between z-10">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between z-10 gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span
               className={`px-3 py-1 rounded-full glass text-[11px] border flex items-center gap-1.5 ${
                 lkConnected
@@ -322,8 +388,18 @@ export default function ActiveCallOverlay() {
               }`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${lkConnected ? 'bg-emerald-400' : 'bg-rose-400'} animate-pulse`} />
-              {lkConnected ? 'HD LiveKit Connected' : 'End-to-End Encrypted'}
+              {lkConnected ? 'HD Audio & Video Ready' : 'End-to-End Encrypted'}
             </span>
+
+            {audioBlocked && (
+              <button
+                type="button"
+                onClick={handleUnlockAudio}
+                className="px-3 py-1 rounded-full bg-amber-500 text-ink-950 font-semibold text-[11px] flex items-center gap-1 animate-pulse shadow-md"
+              >
+                <Volume2 className="h-3.5 w-3.5" /> Tap to hear audio
+              </button>
+            )}
 
             {/* Romantic Lighting Filter Pill */}
             {activeCall.status === 'active' && activeCall.kind === 'video' && (
@@ -349,7 +425,7 @@ export default function ActiveCallOverlay() {
           <button
             onClick={() => toggleMinimizeCall(true)}
             aria-label="Minimize call"
-            className="h-10 w-10 rounded-full glass flex items-center justify-center hover:border-white/30"
+            className="h-10 w-10 rounded-full glass flex items-center justify-center hover:border-white/30 shrink-0"
           >
             <Minimize2 className="h-4 w-4" />
           </button>
@@ -358,6 +434,7 @@ export default function ActiveCallOverlay() {
         {/* Video Stage / Remote Center */}
         <div
           onClick={(e) => {
+            if (audioBlocked) handleUnlockAudio();
             if (activeCall.status === 'active') sendHeartShower(e.clientX);
           }}
           className="relative flex-1 my-3 rounded-[32px] overflow-hidden glass border border-white/15 flex flex-col items-center justify-center text-center p-6 cursor-pointer"
@@ -374,7 +451,6 @@ export default function ActiveCallOverlay() {
           {/* Fallback / Avatar Display */}
           {!hasRemoteVideo && (
             <div className="relative mb-4 flex flex-col items-center">
-              {/* Heartbeat ripple circles during ringing */}
               {activeCall.status === 'ringing' && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                   <span className="absolute h-36 w-36 rounded-full border border-rose-glow/40 animate-ping" />
@@ -456,7 +532,7 @@ export default function ActiveCallOverlay() {
           {activeCall.kind === 'video' && (
             <div
               onDoubleClick={flipCamera}
-              title="Double-tap to flip camera, tap to change filter"
+              title="Double-tap to flip camera"
               className="absolute bottom-4 right-4 w-28 h-36 rounded-2xl overflow-hidden border-2 border-white/30 shadow-glass bg-ink-900/90 flex flex-col items-center justify-center cursor-pointer"
             >
               {!camOff && hasLocalVideo && !mediaErr ? (
@@ -497,7 +573,10 @@ export default function ActiveCallOverlay() {
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.9 }}
-                onClick={acceptCall}
+                onClick={() => {
+                  acceptCall();
+                  handleUnlockAudio();
+                }}
                 aria-label="Accept call"
                 className="h-18 w-18 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg ring-pulse-anim p-4"
               >
@@ -538,8 +617,8 @@ export default function ActiveCallOverlay() {
               )}
 
               <button
-                onClick={() => setSpeaker((s) => !s)}
-                aria-label="Toggle speaker"
+                onClick={handleSpeakerToggle}
+                aria-label={speaker ? 'Mute speaker' : 'Enable speaker'}
                 className={`h-12 w-12 rounded-full flex items-center justify-center transition-all ${
                   speaker ? 'glass text-rose-glow border-rose-glow/40' : 'glass text-white/60'
                 }`}

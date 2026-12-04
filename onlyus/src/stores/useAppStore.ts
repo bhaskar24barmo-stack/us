@@ -18,7 +18,20 @@ import {
 import { syncExternalSurfaces } from '@/services/externalSync';
 import { applyThemeToDocument } from '@/design-system/tokens';
 import { createInviteExpiry, extractPairCodeFromInput, isValidPairCode } from '@/lib/pairing';
-import { fetchConversationMessages, editRemoteMessage, deleteRemoteMessage, markConversationReadRpc, sendOutboxMessageToSupabase } from '@/services/chatSync';
+import {
+  createSharedMemoryRemote,
+  deleteRemoteMessage,
+  editRemoteMessage,
+  fetchConversationMessages,
+  fetchSharedMemoriesRemote,
+  generateMessageUuid,
+  invokeMessageInteraction,
+  markConversationReadRpc,
+  sendOutboxMessageToSupabase,
+  toggleFavoriteMemoryRemote,
+  toggleMessagePinRpc,
+  toggleRemoteReaction,
+} from '@/services/chatSync';
 import {
   fetchServerConnectionState,
   syncCoupleStartedOnToServer,
@@ -211,6 +224,14 @@ export interface AppStore extends PersistedSlice {
   disconnectCouple: () => void;
   updateProfile: (role: UserRole, patch: Partial<Profile>) => void;
   receiveLiveMessage: (msg: Message) => void;
+  receiveReactionEvent: (
+    eventType: 'INSERT' | 'DELETE',
+    reaction: { message_id: string; user_id: string; emoji: string; created_at?: string }
+  ) => void;
+  patchMessageMedia: (
+    clientOrId: string,
+    patch: { url: string; storage_path?: string; isObjectUrl?: boolean; status?: Message['status']; lastError?: string }
+  ) => void;
   syncRemoteMessages: () => Promise<void>;
 
   // Chat
@@ -731,7 +752,17 @@ export const useAppStore = create<AppStore>((set, get) => {
       );
 
       if (existingIdx >= 0) {
-        const merged = current.map((m, i) => (i === existingIdx ? { ...m, ...msg, status: msg.status ?? m.status ?? 'sent' } : m));
+        const merged = current.map((m, i) =>
+          i === existingIdx
+            ? {
+                ...m,
+                ...msg,
+                reactions: msg.reactions.length > 0 ? msg.reactions : m.reactions,
+                reply_preview: msg.reply_preview ?? m.reply_preview,
+                status: msg.status ?? m.status ?? 'sent',
+              }
+            : m
+        );
         set({ messages: merged });
         sync({ messages: merged });
         return;
@@ -767,11 +798,76 @@ export const useAppStore = create<AppStore>((set, get) => {
       get().pushNotification('message', partner.display_name, preview, '/chats');
     },
 
+    receiveReactionEvent(eventType, reaction) {
+      if (!reaction.message_id || !reaction.user_id || !reaction.emoji) return;
+      const current = get().messages;
+      let changed = false;
+      const messages = current.map((m) => {
+        if (m.id !== reaction.message_id && m.client_id !== reaction.message_id) return m;
+        changed = true;
+        if (eventType === 'DELETE') {
+          return {
+            ...m,
+            reactions: m.reactions.filter(
+              (r) => !(r.user_id === reaction.user_id && r.emoji === reaction.emoji)
+            ),
+          };
+        }
+        const exists = m.reactions.some(
+          (r) => r.user_id === reaction.user_id && r.emoji === reaction.emoji
+        );
+        if (exists) return m;
+        return {
+          ...m,
+          reactions: [
+            ...m.reactions,
+            {
+              emoji: reaction.emoji,
+              user_id: reaction.user_id,
+              created_at: reaction.created_at || new Date().toISOString(),
+            },
+          ],
+        };
+      });
+      if (changed) {
+        set({ messages });
+        sync({ messages });
+      }
+    },
+
+    patchMessageMedia(clientOrId, patch) {
+      let changed = false;
+      const messages = get().messages.map((m) => {
+        if (m.id !== clientOrId && m.client_id !== clientOrId) return m;
+        changed = true;
+        return {
+          ...m,
+          media: m.media
+            ? {
+                ...m.media,
+                url: patch.url,
+                ...(patch.storage_path ? { storage_path: patch.storage_path } : {}),
+                isObjectUrl: patch.isObjectUrl ?? m.media.isObjectUrl,
+              }
+            : m.media,
+          ...(patch.status ? { status: patch.status } : {}),
+          ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
+        };
+      });
+      if (changed) {
+        set({ messages });
+        sync({ messages });
+      }
+    },
+
     async syncRemoteMessages() {
       try {
         const activeConvId = get().conversationId;
         if (!UUID_RE.test(activeConvId)) return;
-        const remote = await fetchConversationMessages(activeConvId, 80);
+        const [remote, remoteMemories] = await Promise.all([
+          fetchConversationMessages(activeConvId, 80),
+          fetchSharedMemoriesRemote(activeConvId),
+        ]);
         if (remote && remote.length > 0) {
           const local = get().messages;
           const mergedMap = new Map<string, Message>();
@@ -779,13 +875,29 @@ export const useAppStore = create<AppStore>((set, get) => {
           remote.forEach((m) => {
             const key = m.client_id || m.id;
             const existing = mergedMap.get(key);
-            mergedMap.set(key, { ...existing, ...m, status: 'sent' });
+            mergedMap.set(key, {
+              ...existing,
+              ...m,
+              reactions: m.reactions.length > 0 ? m.reactions : existing?.reactions ?? [],
+              reply_preview: m.reply_preview ?? existing?.reply_preview,
+              status: 'sent',
+            });
           });
           const merged = Array.from(mergedMap.values()).sort(
             (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
           );
           set({ messages: merged });
           sync({ messages: merged });
+        }
+        if (remoteMemories && remoteMemories.length > 0) {
+          const curWorld = get().world;
+          const memMap = new Map<string, MemoryItem>();
+          curWorld.memories.forEach((m) => memMap.set(m.id, m));
+          remoteMemories.forEach((m) => memMap.set(m.id, m));
+          const mergedMemories = Array.from(memMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+          const world = { ...curWorld, memories: mergedMemories };
+          set({ world });
+          sync({ world });
         }
       } catch (err) {
         console.warn('Failed to sync remote messages:', err);
@@ -828,10 +940,20 @@ export const useAppStore = create<AppStore>((set, get) => {
       const now = new Date(nowMs).toISOString();
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       const resolvedClientId =
-        client_id ||
-        (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${nowMs}`);
+        client_id && UUID_RE.test(client_id) ? client_id : generateMessageUuid();
+      const repliedTarget = reply_to_id
+        ? get().messages.find((m) => m.id === reply_to_id || m.client_id === reply_to_id)
+        : null;
+      const replyPreview = repliedTarget
+        ? {
+            id: repliedTarget.id,
+            sender_id: repliedTarget.sender_id,
+            kind: repliedTarget.kind,
+            body: repliedTarget.body || repliedTarget.media?.caption || null,
+          }
+        : null;
       const msg: Message = {
-        id: `msg-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+        id: resolvedClientId,
         conversation_id: get().conversationId || (get().pairCode ? `conv-${get().pairCode.toLowerCase()}` : CONVERSATION_ID),
         sender_id: sender.id,
         client_id: resolvedClientId,
@@ -845,7 +967,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         poll,
         song,
         revealed,
-        reply_to_id,
+        reply_to_id: repliedTarget ? repliedTarget.id : reply_to_id,
+        reply_preview: replyPreview,
         reactions: [],
         edited_at: null,
         deleted_at: null,
@@ -892,6 +1015,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     votePoll(messageId, optionId) {
       const role = get().currentUserRole ?? 'me';
       const userId = get().profiles[role].id;
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
       const messages = get().messages.map((m) => {
         if (m.id !== messageId || !m.poll) return m;
         const options = m.poll.options.map((opt) => {
@@ -903,15 +1027,24 @@ export const useAppStore = create<AppStore>((set, get) => {
       set({ messages });
       sync({ messages });
       playMicroSound('tap', get().settings.soundEffects);
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void invokeMessageInteraction(remoteId, 'vote_poll', { option_id: optionId });
+      }
     },
 
     revealWhisper(messageId) {
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
       const messages = get().messages.map((m) =>
         m.id === messageId ? { ...m, revealed: true } : m
       );
       set({ messages });
       sync({ messages });
       playMicroSound('reveal', get().settings.soundEffects);
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void invokeMessageInteraction(remoteId, 'reveal_whisper');
+      }
     },
 
     setMyVibe(vibe) {
@@ -969,9 +1102,12 @@ export const useAppStore = create<AppStore>((set, get) => {
     toggleReaction(messageId, emoji) {
       const role = get().currentUserRole ?? 'me';
       const userId = get().profiles[role].id;
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
+      let shouldAdd = true;
       const messages = get().messages.map((m) => {
         if (m.id !== messageId) return m;
         const exists = m.reactions.some((r) => r.emoji === emoji && r.user_id === userId);
+        shouldAdd = !exists;
         const reactions = exists
           ? m.reactions.filter((r) => !(r.emoji === emoji && r.user_id === userId))
           : [...m.reactions, { emoji, user_id: userId, created_at: new Date().toISOString() }];
@@ -979,30 +1115,49 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
       set({ messages });
       sync({ messages });
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void toggleRemoteReaction(remoteId, userId, emoji, shouldAdd);
+      }
     },
 
     togglePin(messageId) {
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
       const messages = get().messages.map((m) =>
         m.id === messageId ? { ...m, pinned_at: m.pinned_at ? null : new Date().toISOString() } : m
       );
       set({ messages });
       sync({ messages });
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void toggleMessagePinRpc(remoteId);
+      }
     },
 
     toggleSaveInChat(messageId) {
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
       const messages = get().messages.map((m) =>
         m.id === messageId ? { ...m, saved_in_chat: !m.saved_in_chat } : m
       );
       set({ messages });
       sync({ messages });
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void invokeMessageInteraction(remoteId, 'toggle_save');
+      }
     },
 
     markSnapViewed(messageId) {
+      const target = get().messages.find((m) => m.id === messageId || m.client_id === messageId);
       const messages = get().messages.map((m) =>
         m.id === messageId ? { ...m, snap_viewed: true, read_at: m.read_at || new Date().toISOString() } : m
       );
       set({ messages });
       sync({ messages });
+      if (target) {
+        const remoteId = UUID_RE.test(target.id) ? target.id : target.client_id;
+        void invokeMessageInteraction(remoteId, 'mark_snap_viewed');
+      }
     },
 
     markAllRead() {
@@ -1326,21 +1481,30 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     addMemory(item) {
       const role = get().currentUserRole ?? 'me';
+      const authorId = get().profiles[role].id;
+      const convId = get().conversationId;
       const mem: MemoryItem = {
         ...item,
-        id: `mem-${Date.now()}`,
-        created_by: get().profiles[role].id,
+        id: generateMessageUuid(),
+        created_by: authorId,
       };
       const world = { ...get().world, memories: [mem, ...get().world.memories] };
       set({ world });
       sync({ world });
+      void createSharedMemoryRemote(convId, authorId, mem);
     },
 
     toggleFavoriteMemory(id) {
-      const memories = get().world.memories.map((m) => (m.id === id ? { ...m, favorite: !m.favorite } : m));
+      let nextFav = false;
+      const memories = get().world.memories.map((m) => {
+        if (m.id !== id) return m;
+        nextFav = !m.favorite;
+        return { ...m, favorite: nextFav };
+      });
       const world = { ...get().world, memories };
       set({ world });
       sync({ world });
+      void toggleFavoriteMemoryRemote(id, nextFav);
     },
 
     addLoveLetter(title, body, mood) {

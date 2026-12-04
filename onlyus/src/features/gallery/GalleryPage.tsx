@@ -8,6 +8,8 @@ import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { compressImage } from '@/features/media/compressor';
+import { UUID_RE } from '@/services/connectionEngine';
+import { getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 export default function GalleryPage() {
@@ -15,16 +17,21 @@ export default function GalleryPage() {
   const {
     messages,
     world,
+    conversationId,
+    currentUserRole,
+    profiles,
     addMemory,
     toggleFavoriteMemory,
     updateWorld,
     openMediaViewer,
   } = useAppStore();
+  const me = profiles[currentUserRole ?? 'me'];
 
   const [filter, setFilter] = useState<'all' | 'photos' | 'videos' | 'favorites'>('all');
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const chatMediaItems = useMemo(
@@ -36,12 +43,13 @@ export default function GalleryPage() {
           messageId: m.id,
           source: 'chat' as const,
           type: m.media!.type,
-          url: m.media!.url,
+          url: refreshedUrls[m.id] || m.media!.url,
+          storagePath: m.media!.storage_path,
           title: m.media!.caption || m.body || (m.kind === 'video' ? 'Video Snap' : 'Photo Snap'),
           date: m.created_at.slice(0, 10),
           favorite: m.reactions.length > 0,
         })),
-    [messages]
+    [messages, refreshedUrls]
   );
 
   const savedItems = useMemo(
@@ -51,12 +59,13 @@ export default function GalleryPage() {
         messageId: null as string | null,
         source: 'saved' as const,
         type: 'image' as const,
-        url: m.image_url,
+        url: refreshedUrls[m.id] || m.image_url,
+        storagePath: m.storage_path ?? undefined,
         title: m.title,
         date: m.date,
         favorite: m.favorite,
       })),
-    [world.memories]
+    [world.memories, refreshedUrls]
   );
 
   const allItems = useMemo(() => {
@@ -101,13 +110,38 @@ export default function GalleryPage() {
     setUploadError(null);
     try {
       const compressed = await compressImage(file, 2048, 0.82);
+      const title = file.name.replace(/\.[^.]+$/, '') || 'Saved Photo';
+      const today = new Date().toISOString().slice(0, 10);
+
+      if (UUID_RE.test(conversationId)) {
+        const res = await uploadPrivateMedia({
+          conversationId,
+          ownerId: me.id,
+          file: compressed.blob,
+          mimeOverride: compressed.mimeType,
+        });
+        if ('error' in res) {
+          setUploadError(res.error);
+          return;
+        }
+        addMemory({
+          title,
+          date: today,
+          note: 'Added to Memories',
+          image_url: res.signedUrl,
+          storage_path: res.storagePath,
+          favorite: false,
+        });
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = () => {
         const url = String(reader.result || '');
         if (!url) return;
         addMemory({
-          title: file.name.replace(/\.[^.]+$/, '') || 'Saved Photo',
-          date: new Date().toISOString().slice(0, 10),
+          title,
+          date: today,
           note: 'Added to Memories',
           image_url: url,
           favorite: false,
@@ -249,13 +283,39 @@ export default function GalleryPage() {
                     >
                       {item.type === 'video' ? (
                         <div className="relative h-full w-full bg-black">
-                          <video src={item.url} className="h-full w-full object-cover" muted />
+                          <video
+                            src={item.url}
+                            onError={() => {
+                              if (item.storagePath) {
+                                void getSignedMediaUrl(item.storagePath, true).then((fresh) => {
+                                  if (fresh) {
+                                    setRefreshedUrls((prev) => ({ ...prev, [item.messageId || item.id]: fresh }));
+                                  }
+                                });
+                              }
+                            }}
+                            className="h-full w-full object-cover"
+                            muted
+                          />
                           <span className="absolute inset-0 flex items-center justify-center bg-black/25">
                             <Play className="h-6 w-6 text-white fill-white/85" />
                           </span>
                         </div>
                       ) : (
-                        <img src={item.url} alt={item.title} className="h-full w-full object-cover" />
+                        <img
+                          src={item.url}
+                          alt={item.title}
+                          onError={() => {
+                            if (item.storagePath) {
+                              void getSignedMediaUrl(item.storagePath, true).then((fresh) => {
+                                if (fresh) {
+                                  setRefreshedUrls((prev) => ({ ...prev, [item.messageId || item.id]: fresh }));
+                                }
+                              });
+                            }
+                          }}
+                          className="h-full w-full object-cover"
+                        />
                       )}
 
                       {item.source === 'saved' && (

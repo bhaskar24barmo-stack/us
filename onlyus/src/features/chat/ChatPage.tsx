@@ -39,7 +39,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CONVERSATION_ID, STICKER_CATALOG } from '@/data/demoData';
-import { uploadPrivateMedia } from '@/services/mediaStorage';
+import { getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import AvatarBubble from '@/components/AvatarBubble';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
@@ -52,7 +52,8 @@ import { StickerCard } from '@/features/stickers/StickerPicker';
 import StickerPicker from '@/features/stickers/StickerPicker';
 import { ANIMATED_GIF_CATALOG } from '@/services/gifs';
 import { flushOutbox, enqueueOutbox } from '@/features/chat/outbox';
-import { sendOutboxMessageToSupabase } from '@/services/chatSync';
+import { generateMessageUuid, sendOutboxMessageToSupabase } from '@/services/chatSync';
+import { UUID_RE } from '@/services/connectionEngine';
 import { EmptyState } from '@/design-system/EmptyState';
 import { COPY } from '@/copy';
 import { formatWhatsAppLastSeen, OpenPresenceClient } from '@/services/presence';
@@ -109,6 +110,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     settings,
     sendMessage,
     receiveLiveMessage,
+    patchMessageMedia,
     editMessage,
     deleteMessage,
     toggleReaction,
@@ -189,7 +191,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     return () => {
       window.removeEventListener('online', handleOnline);
     };
-  }, [me.id, syncRemoteMessages]);
+  }, [me.id, activeConversationId, syncRemoteMessages]);
 
   useEffect(() => {
     if (settings.readReceipts) markAllRead();
@@ -225,6 +227,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   useEffect(() => {
     const latest = messages[messages.length - 1];
     if (!latest || latest.sender_id !== me.id || lastBroadcastedRef.current === latest.id) return;
+    if (latest.media?.isObjectUrl && latest.media.url.startsWith('blob:')) return;
     lastBroadcastedRef.current = latest.id;
     presenceRef.current?.broadcastMessage(latest);
   }, [messages, me.id]);
@@ -284,6 +287,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     if (created.revealed) outboxPayload.revealed = created.revealed;
     if (created.saved_in_chat) outboxPayload.saved_in_chat = created.saved_in_chat;
     if (created.is_snap) outboxPayload.is_snap = created.is_snap;
+    if (created.reply_preview) outboxPayload.reply_preview = created.reply_preview;
 
     void enqueueOutbox({
       client_id: created.client_id,
@@ -308,13 +312,10 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     if (pendingAttachment) {
       const attach = pendingAttachment;
       const mediaId = `med-${Date.now()}`;
-      const clientId =
-        typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `cli-${Date.now()}`;
+      const clientId = generateMessageUuid();
 
       // Optimistic instant local display using the exact same clientId
-      sendMessage({
+      const created = sendMessage({
         client_id: clientId,
         kind: attach.type,
         body: trimmed || null,
@@ -343,7 +344,27 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             file: attach.file,
           });
 
+          if ('error' in res) {
+            if (UUID_RE.test(activeConversationId)) {
+              patchMessageMedia(clientId, {
+                url: attach.url,
+                isObjectUrl: true,
+                status: 'failed',
+                lastError: res.error,
+              });
+              return;
+            }
+          }
+
           const permanentUrl = 'signedUrl' in res ? res.signedUrl : attach.url;
+          const storagePath = 'storagePath' in res ? res.storagePath : undefined;
+
+          patchMessageMedia(clientId, {
+            url: permanentUrl,
+            storage_path: storagePath,
+            isObjectUrl: !('signedUrl' in res),
+            status: 'sent',
+          });
 
           await enqueueOutbox({
             client_id: clientId,
@@ -351,24 +372,31 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             sender_id: me.id,
             kind: attach.type,
             body: trimmed || null,
-            reply_to_id: replyTo?.id ?? null,
-            expires_at: ttlSec ? new Date(Date.now() + ttlSec * 1000).toISOString() : null,
+            reply_to_id: created.reply_to_id,
+            expires_at: created.expires_at,
             payload: {
               media: {
                 id: mediaId,
                 type: attach.type,
                 url: permanentUrl,
+                ...(storagePath ? { storage_path: storagePath } : {}),
                 caption: trimmed || attach.name,
               },
-              is_snap: true,
+              ...(created.reply_preview ? { reply_preview: created.reply_preview } : {}),
             },
             status: 'pending',
             attempts: 0,
-            created_at: new Date().toISOString(),
+            created_at: created.created_at,
           });
           await flushOutbox(sendOutboxMessageToSupabase);
         } catch (err) {
           console.warn('Media upload to Supabase error:', err);
+          patchMessageMedia(clientId, {
+            url: attach.url,
+            isObjectUrl: true,
+            status: 'failed',
+            lastError: 'Upload failed',
+          });
         }
       })();
 
@@ -666,7 +694,17 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             msg.status === 'failed' ||
             msg.status === 'sending' ||
             msg.status === 'queued';
-          const replyTarget = msg.reply_to_id ? messages.find((m) => m.id === msg.reply_to_id) : null;
+          const replyTarget = msg.reply_to_id
+            ? messages.find((m) => m.id === msg.reply_to_id || m.client_id === msg.reply_to_id)
+            : null;
+          const replyPreview = replyTarget
+            ? {
+                id: replyTarget.id,
+                sender_id: replyTarget.sender_id,
+                kind: replyTarget.kind,
+                body: replyTarget.body || replyTarget.media?.caption || null,
+              }
+            : msg.reply_preview ?? null;
           const sticker = msg.sticker_id ? STICKER_CATALOG.find((s) => s.id === msg.sticker_id) : null;
           const gifSrc =
             msg.gif_url ??
@@ -731,18 +769,34 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     <span>This message was unsent</span>
                   ) : (
                     <>
-                      {replyTarget && (
+                      {replyPreview && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            document
-                              .getElementById(`msg-${replyTarget.id}`)
-                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            if (replyTarget) {
+                              document
+                                .getElementById(`msg-${replyTarget.id}`)
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
                           }}
-                          className="mb-1.5 pl-2.5 border-l-2 border-white/40 text-[11px] text-white/75 truncate block text-left w-full hover:text-white"
+                          className="mb-1.5 pl-2.5 pr-2 py-1 rounded-lg bg-black/15 border-l-2 border-current/50 text-[11px] opacity-85 truncate block text-left w-full hover:opacity-100"
                         >
-                          Replying to: {replyTarget.body || 'Media'}
+                          <span className="font-semibold">
+                            {replyPreview.sender_id === me.id ? 'You' : partner.display_name}:{' '}
+                          </span>
+                          {replyPreview.body ||
+                            (replyPreview.kind === 'image'
+                              ? 'Photo'
+                              : replyPreview.kind === 'video'
+                              ? 'Video'
+                              : replyPreview.kind === 'voice'
+                              ? 'Voice note'
+                              : replyPreview.kind === 'sticker'
+                              ? 'Sticker'
+                              : replyPreview.kind === 'gif'
+                              ? 'GIF'
+                              : 'Media')}
                         </button>
                       )}
 
@@ -779,7 +833,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                       )}
 
                       {msg.media && (msg.kind === 'image' || msg.kind === 'video') && (
-                        !msg.saved_in_chat ? (
+                        msg.is_snap && !msg.saved_in_chat ? (
                           <div
                             onClick={(e) => {
                               e.stopPropagation();
@@ -835,26 +889,54 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                               e.stopPropagation();
                               openMediaViewer(msg.id);
                             }}
-                            className="mb-1.5 overflow-hidden rounded-2xl border border-white/15"
+                            className="mb-1.5 overflow-hidden rounded-2xl border border-white/15 cursor-pointer"
                           >
-                            <div className="flex items-center gap-1.5 px-3 py-1 bg-black/50 text-[10px] text-white/90 font-medium">
-                              <BookmarkCheck className="h-3.5 w-3.5 text-rose-soft" /> Saved in Chat
-                            </div>
+                            {msg.saved_in_chat && (
+                              <div className="flex items-center gap-1.5 px-3 py-1 bg-black/50 text-[10px] text-white/90 font-medium">
+                                <BookmarkCheck className="h-3.5 w-3.5 text-rose-soft" /> Saved in Chat
+                              </div>
+                            )}
                             {msg.kind === 'image' ? (
                               <img
                                 src={msg.media.url}
                                 alt={msg.media.caption || 'Shared photo'}
+                                onError={() => {
+                                  if (msg.media?.storage_path) {
+                                    void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
+                                      if (fresh) {
+                                        patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
+                                      }
+                                    });
+                                  }
+                                }}
                                 className="max-h-60 w-full object-cover"
                               />
                             ) : (
-                              <video src={msg.media.url} className="max-h-60 w-full object-cover" muted />
+                              <video
+                                src={msg.media.url}
+                                onError={() => {
+                                  if (msg.media?.storage_path) {
+                                    void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
+                                      if (fresh) {
+                                        patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
+                                      }
+                                    });
+                                  }
+                                }}
+                                className="max-h-60 w-full object-cover"
+                                muted
+                              />
                             )}
                           </div>
                         )
                       )}
 
                       {msg.kind === 'voice' && msg.media && (
-                        <VoiceMessagePlayer url={msg.media.url} durationSec={msg.media.durationSec} />
+                        <VoiceMessagePlayer
+                          url={msg.media.url}
+                          storagePath={msg.media.storage_path}
+                          durationSec={msg.media.durationSec}
+                        />
                       )}
 
                       {msg.kind === 'poll' && msg.poll && (
@@ -1015,15 +1097,27 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     animate={{ scale: 1 }}
                     className="flex gap-1 -mt-1.5 px-2 z-10"
                   >
-                    {Array.from(new Set(msg.reactions.map((r) => r.emoji))).map((em) => (
-                      <button
-                        key={em}
-                        onClick={() => toggleReaction(msg.id, em)}
-                        className="px-1.5 py-0.5 rounded-full glass-strong flex items-center justify-center shadow-sm border border-white/15"
-                      >
-                        <RealEmoji emoji={em} size={14} />
-                      </button>
-                    ))}
+                    {Array.from(new Set(msg.reactions.map((r) => r.emoji))).map((em) => {
+                      const matches = msg.reactions.filter((r) => r.emoji === em);
+                      const reactedByMe = matches.some((r) => r.user_id === me.id);
+                      return (
+                        <button
+                          key={em}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleReaction(msg.id, em);
+                          }}
+                          className={`px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm border text-[11px] ${
+                            reactedByMe
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/60 text-[var(--text-primary)]'
+                              : 'glass-strong border-white/15 text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <RealEmoji emoji={em} size={14} />
+                          {matches.length > 1 && <span className="font-semibold tabular-nums">{matches.length}</span>}
+                        </button>
+                      );
+                    })}
                   </motion.div>
                 )}
 
@@ -1107,6 +1201,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                               date: new Date().toISOString().slice(0, 10),
                               note: 'Saved from private chat',
                               image_url: msg.media!.url,
+                              storage_path: msg.media!.storage_path,
                               favorite: true,
                             });
                             setActiveMenuId(null);
@@ -1295,8 +1390,10 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
         {(replyTo || editingMsg) && (
           <div className="glass rounded-2xl px-3.5 py-2 flex items-center justify-between text-xs">
-            <span className="truncate text-white/80">
-              {editingMsg ? `Editing: ${editingMsg.body}` : `Replying to: ${replyTo?.body || 'Media'}`}
+            <span className="truncate text-[var(--text-primary)]">
+              {editingMsg
+                ? `Editing: ${editingMsg.body}`
+                : `Replying to ${replyTo?.sender_id === me.id ? 'yourself' : partner.display_name}: ${replyTo?.body || replyTo?.media?.caption || 'Media'}`}
             </span>
             <button
               onClick={() => {
@@ -1430,14 +1527,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             onSend={(url, durationSec, blob) => {
               setRecordingVoice(false);
               const vocId = `voc-${Date.now()}`;
-              const clientId =
-                typeof crypto !== 'undefined' && crypto.randomUUID
-                  ? crypto.randomUUID()
-                  : `cli-${Date.now()}`;
-              sendMessage({
+              const clientId = generateMessageUuid();
+              const currentReply = replyTo;
+              setReplyTo(null);
+              const created = sendMessage({
                 client_id: clientId,
                 kind: 'voice',
                 media: { id: vocId, type: 'voice', url, durationSec, isObjectUrl: true },
+                reply_to_id: currentReply?.id ?? null,
               });
 
               if (blob) {
@@ -1448,30 +1545,54 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                       ownerId: me.id,
                       file: blob,
                     });
+                    if ('error' in res && UUID_RE.test(activeConversationId)) {
+                      patchMessageMedia(clientId, {
+                        url,
+                        isObjectUrl: true,
+                        status: 'failed',
+                        lastError: res.error,
+                      });
+                      return;
+                    }
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
+                    const storagePath = 'storagePath' in res ? res.storagePath : undefined;
+                    patchMessageMedia(clientId, {
+                      url: cloudUrl,
+                      storage_path: storagePath,
+                      isObjectUrl: !('signedUrl' in res),
+                      status: 'sent',
+                    });
                     await enqueueOutbox({
                       client_id: clientId,
                       conversation_id: activeConversationId,
                       sender_id: me.id,
                       kind: 'voice',
                       body: null,
-                      reply_to_id: replyTo?.id ?? null,
+                      reply_to_id: created.reply_to_id,
                       expires_at: null,
                       payload: {
                         media: {
                           id: vocId,
                           type: 'voice',
                           url: cloudUrl,
+                          ...(storagePath ? { storage_path: storagePath } : {}),
                           durationSec,
                         },
+                        ...(created.reply_preview ? { reply_preview: created.reply_preview } : {}),
                       },
                       status: 'pending',
                       attempts: 0,
-                      created_at: new Date().toISOString(),
+                      created_at: created.created_at,
                     });
                     await flushOutbox(sendOutboxMessageToSupabase);
                   } catch (err) {
                     console.warn('Voice note cloud sync failed:', err);
+                    patchMessageMedia(clientId, {
+                      url,
+                      isObjectUrl: true,
+                      status: 'failed',
+                      lastError: 'Voice upload failed',
+                    });
                   }
                 })();
               }

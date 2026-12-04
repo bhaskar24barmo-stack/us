@@ -32,13 +32,15 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
-        const preferredMime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(
+        const preferredMime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(
           (m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
         );
         const rec = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
@@ -49,7 +51,13 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
           if (e.data.size > 0) chunksRef.current.push(e.data);
         };
         rec.onstop = () => {
-          const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+          const blob = new Blob(chunksRef.current, { type: rec.mimeType || preferredMime || 'audio/webm' });
+          if (blob.size <= 0) {
+            setStatus('error');
+            setErrorMsg('No audio captured. Hold or speak slightly longer and try again.');
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
           setRecordedBlob(blob);
           const url = URL.createObjectURL(blob);
           setAudioUrl(url);
@@ -57,7 +65,7 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
           stream.getTracks().forEach((t) => t.stop());
         };
 
-        rec.start();
+        rec.start(250);
         setStatus('recording');
         timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
       } catch (err) {

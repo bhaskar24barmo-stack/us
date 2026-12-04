@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkPlus, Heart, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import RealEmoji from '@/components/RealEmoji';
+import { getSignedMediaUrl } from '@/services/mediaStorage';
 import type { Message } from '@/types/models';
 
 interface SnapViewModalProps {
@@ -23,6 +24,9 @@ export default function SnapViewModal({
 }: SnapViewModalProps) {
   const [secondsLeft, setSecondsLeft] = useState(10);
   const [heartAnim, setHeartAnim] = useState(false);
+  const [refreshedOverride, setRefreshedOverride] = useState<{ id: string; url: string } | null>(null);
+  const mediaUrl =
+    (snap && refreshedOverride?.id === snap.id ? refreshedOverride.url : '') || snap?.media?.url || '';
 
   useEffect(() => {
     if (!snap) return;
@@ -121,7 +125,14 @@ export default function SnapViewModal({
         <div className="relative flex-1 w-full h-full flex items-center justify-center bg-black overflow-hidden">
           {isVideo ? (
             <video
-              src={snap.media.url}
+              src={mediaUrl}
+              onError={() => {
+                if (snap.media?.storage_path) {
+                  void getSignedMediaUrl(snap.media.storage_path, true).then((fresh) => {
+                    if (fresh) setRefreshedOverride({ id: snap.id, url: fresh });
+                  });
+                }
+              }}
               className="max-h-full max-w-full object-contain"
               autoPlay
               playsInline
@@ -129,7 +140,14 @@ export default function SnapViewModal({
             />
           ) : (
             <img
-              src={snap.media.url}
+              src={mediaUrl}
+              onError={() => {
+                if (snap.media?.storage_path) {
+                  void getSignedMediaUrl(snap.media.storage_path, true).then((fresh) => {
+                    if (fresh) setRefreshedOverride({ id: snap.id, url: fresh });
+                  });
+                }
+              }}
               alt={snap.media.caption || 'Snap'}
               className="max-h-full max-w-full object-contain"
             />

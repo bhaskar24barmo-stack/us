@@ -76,6 +76,7 @@ export interface MediaAttachment {
   id: string;
   type: 'image' | 'video' | 'voice';
   url: string;
+  storage_path?: string;
   caption?: string;
   durationSec?: number;
   filter?: string;
@@ -106,6 +107,12 @@ export interface Message {
   song?: { title: string; artist: string } | null;
   revealed?: boolean;
   reply_to_id: string | null;
+  reply_preview?: {
+    id: string;
+    sender_id: string;
+    kind: MessageKind;
+    body: string | null;
+  } | null;
   reactions: Reaction[];
   saved_in_chat?: boolean;
   is_snap?: boolean;
@@ -182,6 +189,7 @@ export interface MemoryItem {
   date: string;
   note: string;
   image_url: string;
+  storage_path?: string | null;
   location?: string;
   favorite: boolean;
   created_by: string;

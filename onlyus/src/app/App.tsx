@@ -18,7 +18,7 @@ import LockGate from '@/features/lock/LockGate';
 import MediaViewerModal from '@/features/media/MediaViewerModal';
 import NotificationCenter, { ToastStack } from '@/features/notifications/NotificationCenter';
 import { subscribeCallSignals } from '@/services/callSignaling';
-import { mapRowToMessage } from '@/services/chatSync';
+import { hydrateSingleMessageMedia, mapRowToMessage } from '@/services/chatSync';
 import { subscribeConnectionRealtime, UUID_RE } from '@/services/connectionEngine';
 import { subscribePairHandshake } from '@/services/pairingFlow';
 import {
@@ -304,7 +304,56 @@ export default function App() {
           const row = payload.new as Record<string, unknown> | undefined;
           if (!row?.id) return;
           const mapped = mapRowToMessage(row);
-          useAppStore.getState().receiveLiveMessage(mapped);
+          void hydrateSingleMessageMedia(mapped).then((hydrated) => {
+            useAppStore.getState().receiveLiveMessage(hydrated);
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'message_reactions',
+        },
+        (payload) => {
+          const row = payload.new as { message_id?: string; user_id?: string; emoji?: string; created_at?: string } | undefined;
+          if (!row?.message_id || !row.user_id || !row.emoji) return;
+          useAppStore.getState().receiveReactionEvent('INSERT', {
+            message_id: row.message_id,
+            user_id: row.user_id,
+            emoji: row.emoji,
+            created_at: row.created_at,
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'message_reactions',
+        },
+        (payload) => {
+          const oldRow = payload.old as { message_id?: string; user_id?: string; emoji?: string } | undefined;
+          if (!oldRow?.message_id || !oldRow.user_id || !oldRow.emoji) return;
+          useAppStore.getState().receiveReactionEvent('DELETE', {
+            message_id: oldRow.message_id,
+            user_id: oldRow.user_id,
+            emoji: oldRow.emoji,
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'shared_memories',
+          filter: `conversation_id=eq.${activeConvId}`,
+        },
+        () => {
+          void useAppStore.getState().syncRemoteMessages();
         }
       )
       .subscribe();

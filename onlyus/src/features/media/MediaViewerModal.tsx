@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkPlus, ChevronLeft, ChevronRight, Download, Heart, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import RealEmoji from '@/components/RealEmoji';
+import { getSignedMediaUrl } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 const VIEWER_REACTIONS = ['❤️', '🔥', '🥹', '💘'];
@@ -12,6 +13,7 @@ export default function MediaViewerModal() {
     messages,
     closeMediaViewer,
     openMediaViewer,
+    patchMessageMedia,
     toggleReaction,
     deleteMessage,
     addMemory,
@@ -184,6 +186,13 @@ export default function MediaViewerModal() {
               alt={current.media.caption || 'Media'}
               animate={{ scale: zoom }}
               onDoubleClick={() => setZoom((z) => (z === 1 ? 1.8 : 1))}
+              onError={() => {
+                if (current.media?.storage_path) {
+                  void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
+                    if (fresh) patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
+                  });
+                }
+              }}
               className="max-h-[74vh] max-w-full rounded-2xl object-contain cursor-zoom-in select-none"
             />
           ) : (
@@ -192,6 +201,13 @@ export default function MediaViewerModal() {
               src={current.media.url}
               controls
               autoPlay
+              onError={() => {
+                if (current.media?.storage_path) {
+                  void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
+                    if (fresh) patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
+                  });
+                }
+              }}
               className="max-h-[74vh] max-w-full rounded-2xl"
             />
           )}
