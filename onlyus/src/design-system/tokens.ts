@@ -10,6 +10,38 @@ export const DEFAULT_ACCENT_COLOR = '#e11d48';
 export const ACCENT_PALETTE = ['#e11d48', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#fb7185'] as const;
 export const DRAW_PALETTE = ['#e11d48', '#8b5cf6', '#ffffff', '#fbbf24', '#34d399'] as const;
 
+export const FRAME_STYLES = [
+  {
+    id: 'luminous',
+    label: 'Luminous Pro',
+    desc: 'Double-rim glow bezel & inner specular sheen',
+  },
+  {
+    id: 'champagne',
+    label: 'Champagne Rim',
+    desc: 'Warm gold metallic hairline & gallery shadow',
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian Crisp',
+    desc: 'Precision surgical hairline & deep elevation',
+  },
+  {
+    id: 'glass',
+    label: 'Frosted Glass',
+    desc: 'Soft diffused perimeter & calm tint',
+  },
+] as const;
+
+export const AURA_RINGS = [
+  { id: 'heartbeat', label: 'Pulse Glow', desc: 'Rhythmic rose-crimson double halo' },
+  { id: 'golden', label: 'Champagne', desc: 'Luminous warm gold metallic bezel' },
+  { id: 'celestial', label: 'Celestial', desc: 'Iris-violet to sky-cyan orbital ring' },
+  { id: 'flame', label: 'Streak Amber', desc: 'Blazing amber-coral gradient halo' },
+  { id: 'rose', label: 'Velvet Bloom', desc: 'Focused accent outer rim' },
+  { id: 'none', label: 'Hairline', desc: 'Minimal architectural ring' },
+] as const;
+
 export const TOKENS = {
   // Theme Modes
   themes: ['dark', 'cream', 'rose', 'ocean', 'emerald', 'auto'] as const,
@@ -97,13 +129,14 @@ export function resolveThemeMode(mode?: string): ResolvedTheme {
   return 'dark';
 }
 
-export function applyThemeToDocument(mode?: string, chatTheme?: string): ResolvedTheme {
+export function applyThemeToDocument(mode?: string, chatTheme?: string, frameStyle?: string): ResolvedTheme {
   const resolved = resolveThemeMode(mode);
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', resolved);
     if (chatTheme) {
       document.documentElement.setAttribute('data-chat-theme', chatTheme);
     }
+    document.documentElement.setAttribute('data-frame', frameStyle || 'luminous');
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (themeColorMeta) {
       themeColorMeta.setAttribute('content', THEME_META[resolved].bgHex);

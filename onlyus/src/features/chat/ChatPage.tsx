@@ -444,13 +444,13 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             type="button"
             onClick={() => navigate('/home')}
             aria-label="Back to home"
-            className="h-9 w-9 rounded-full glass flex items-center justify-center text-white/80 hover:text-white shrink-0 -ml-1 active:scale-95 transition-transform"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full glass flex items-center justify-center text-white/80 hover:text-white shrink-0 -ml-1 active:scale-95 transition-transform"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <AvatarBubble profile={partner} size="md" showOnline />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <h1 className="font-semibold text-base truncate leading-tight">{partner.display_name}</h1>
               {/* Snapchat Streak Flame */}
               <button
@@ -460,7 +460,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                   setTimeout(() => setStreakToast(false), 3200);
                 }}
                 title={`${streakCount} day love streak! Tap for info`}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500/25 to-rose-500/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold shadow-sm hover:scale-105 active:scale-95 transition-transform"
+                className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center gap-1 px-2 rounded-full bg-gradient-to-r from-amber-500/25 to-rose-500/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold shadow-sm hover:scale-105 active:scale-95 transition-transform shrink-0"
               >
                 <Flame className="h-3.5 w-3.5 fill-amber-400 text-amber-400 animate-pulse" />
                 <span>{streakCount}</span>
@@ -469,7 +469,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             <button
               type="button"
               onClick={() => updateProfile(role, { online: !me.online })}
-              className="text-[11px] truncate block text-left w-full"
+              className="min-h-[44px] min-w-[44px] -my-2 flex items-center text-[11px] truncate text-left w-full"
               title="Tap to toggle your Online/Offline status"
             >
               <span
@@ -489,7 +489,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -500,7 +500,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             }}
             aria-label="Send Love Pulse"
             title="Send an instant Heartbeat Pulse to partner"
-            className="h-9 w-9 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 flex items-center justify-center text-rose-soft transition-transform active:scale-90"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 flex items-center justify-center text-rose-soft transition-transform active:scale-90"
           >
             <HeartPulse className="h-4 w-4 text-rose-glow animate-pulse" />
           </button>
@@ -509,7 +509,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             onClick={() => startCall('voice')}
             aria-label="Voice call"
             title="Voice call"
-            className="h-9 w-9 rounded-full bg-white/10 hover:bg-emerald-500/20 text-white/85 hover:text-emerald-300 flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-emerald-500/20 text-white/85 hover:text-emerald-300 flex items-center justify-center transition-colors"
           >
             <Phone className="h-4 w-4" />
           </button>
@@ -518,7 +518,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             onClick={() => startCall('video')}
             aria-label="Video call"
             title="Video call"
-            className="h-9 w-9 rounded-full bg-white/10 hover:bg-violet-500/20 text-white/85 hover:text-violet-300 flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-violet-500/20 text-white/85 hover:text-violet-300 flex items-center justify-center transition-colors"
           >
             <Video className="h-4 w-4" />
           </button>
@@ -526,7 +526,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           <button
             onClick={() => setSearchOpen((v) => !v)}
             aria-label="Search messages"
-            className="h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -534,11 +534,11 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           <button
             onClick={onOpenNotifications}
             aria-label="Notifications"
-            className="relative h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors"
+            className="hidden sm:flex relative min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 items-center justify-center text-white/75 hover:text-white transition-colors"
           >
             <Bell className="h-4 w-4" />
             {unreadNotifs > 0 && (
-              <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-rose-glow text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute top-1 right-1 h-4 min-w-[16px] px-1 rounded-full bg-rose-glow text-[10px] font-bold flex items-center justify-center">
                 {unreadNotifs}
               </span>
             )}
@@ -549,7 +549,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             onClick={() => setInspectorOpen((v) => !v)}
             aria-label="Toggle thread details"
             title="Thread details"
-            className={`hidden xl:flex h-9 w-9 rounded-full items-center justify-center transition-colors ${
+            className={`hidden xl:flex min-h-[44px] min-w-[44px] h-11 w-11 rounded-full items-center justify-center transition-colors ${
               inspectorOpen
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
                 : 'bg-white/10 hover:bg-white/20 text-white/75 hover:text-white'
@@ -1488,7 +1488,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               onClick={() => navigate('/camera')}
               title="Snapchat Camera"
               aria-label="Open Camera"
-              className="h-10 w-10 rounded-full bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-500 p-0.5 shrink-0 shadow-glow-pink hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-500 p-0.5 shrink-0 shadow-glow-pink hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
             >
               <div className="h-full w-full rounded-full bg-ink-950 flex items-center justify-center">
                 <Camera className="h-4 w-4 text-amber-300" />
@@ -1501,7 +1501,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               onClick={() => fileInputRef.current?.click()}
               title="Send Photo/Video Snap"
               aria-label="Gallery Snap"
-              className="h-9 w-9 rounded-full glass hover:bg-white/15 flex items-center justify-center shrink-0 text-white/75 hover:text-white transition-colors"
+              className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full glass hover:bg-white/15 flex items-center justify-center shrink-0 text-white/75 hover:text-white transition-colors"
             >
               <ImagePlus className="h-4 w-4" />
             </button>
@@ -1512,7 +1512,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               onChange={(e) => setText(e.target.value)}
               onPaste={handlePaste}
               placeholder={whisperMode ? 'Send a secret whisper...' : 'Send a message... (Paste image or drop file)'}
-              className="flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-white/40 min-w-0 !border-0 !bg-transparent"
+              className="flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-white/40 min-w-0 !border-0 !bg-transparent"
             />
 
             {(whisperMode || ttlSec) && (
@@ -1537,7 +1537,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 setActionsOpen(false);
               }}
               aria-label="Stickers, emojis and GIFs"
-              className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-h-[44px] min-w-[44px] h-11 w-11 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 pickerOpen ? 'bg-rose-glow/25 text-rose-glow' : 'text-white/70 hover:bg-white/10'
               }`}
             >
@@ -1552,7 +1552,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 setPickerOpen(false);
               }}
               aria-label="More romantic actions"
-              className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 transition-transform ${
+              className={`min-h-[44px] min-w-[44px] h-11 w-11 rounded-full flex items-center justify-center shrink-0 transition-transform ${
                 actionsOpen
                   ? 'bg-rose-glow/25 text-rose-glow rotate-45'
                   : 'text-white/70 hover:bg-white/10'
@@ -1567,7 +1567,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 whileTap={{ scale: 0.9 }}
                 type="submit"
                 aria-label="Send message"
-                className="h-9 w-9 rounded-full bg-sky-500 hover:bg-sky-400 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-500/30"
+                className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-sky-500 hover:bg-sky-400 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-500/30"
               >
                 <Send className="h-4 w-4" />
               </motion.button>
@@ -1576,7 +1576,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 type="button"
                 onClick={() => setRecordingVoice(true)}
                 aria-label="Record voice note"
-                className="h-9 w-9 rounded-full bg-white/10 hover:bg-rose-glow/25 text-white flex items-center justify-center shrink-0"
+                className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-rose-glow/25 text-white flex items-center justify-center shrink-0"
               >
                 <Mic className="h-4 w-4" />
               </button>

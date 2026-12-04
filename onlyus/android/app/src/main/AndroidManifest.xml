@@ -23,12 +23,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Custom URL Scheme for Google OAuth App Return -->
+            <!-- Custom URL Schemes for Google OAuth & ONLYUS Deep Links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.onlyus.app" />
+                <data android:scheme="onlyus" />
+            </intent-filter>
+
+            <!-- HTTPS App Link / Website Return Fallback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="onlyus-nu.vercel.app"
+                    android:pathPrefix="/auth-callback" />
             </intent-filter>
 
         </activity>

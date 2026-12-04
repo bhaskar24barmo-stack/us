@@ -53,7 +53,7 @@ export default function LoveWidget() {
         <button
           type="button"
           onClick={handleNextPrompt}
-          className="h-8 w-8 rounded-xl surface-sunken text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors flex items-center justify-center"
+          className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-xl surface-sunken text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors flex items-center justify-center"
           title="Next prompt"
           aria-label="Next prompt"
         >
@@ -82,7 +82,7 @@ export default function LoveWidget() {
           whileTap={{ scale: 0.97 }}
           type="button"
           onClick={handleSendPrompt}
-          className="shrink-0 px-4 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 min-h-[38px]"
+          className="shrink-0 px-4 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
         >
           {sentPing ? (
             <>

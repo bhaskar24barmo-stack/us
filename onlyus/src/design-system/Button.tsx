@@ -25,7 +25,7 @@ export function Button({
     'inline-flex items-center justify-center font-semibold transition-colors select-none focus:outline-none focus:ring-2 focus:ring-rose-500/50 disabled:opacity-50 disabled:pointer-events-none';
 
   const sizeClasses = {
-    sm: 'text-xs px-3.5 py-1.5 rounded-full min-h-[36px]',
+    sm: 'text-xs px-4 py-2 rounded-full min-h-[44px] min-w-[44px]',
     md: 'text-sm px-5 py-2.5 rounded-full min-h-[44px] min-w-[44px]',
     lg: 'text-base px-6 py-3.5 rounded-full min-h-[50px] min-w-[50px]',
   }[size];

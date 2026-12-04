@@ -56,7 +56,8 @@ export function Sheet({ open, onClose, title, children, showClose = true }: Shee
                   <button
                     type="button"
                     onClick={onClose}
-                    className="h-8 w-8 rounded-full glass flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    aria-label="Close"
+                    className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full glass flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <X className="h-4 w-4" />
                   </button>

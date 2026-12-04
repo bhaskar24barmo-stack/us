@@ -1,13 +1,17 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Camera, Check, Copy, Eye, EyeOff, Heart, KeyRound, Mail, MessageSquareHeart, Share2, Sparkles, UserPlus, Video } from 'lucide-react';
+import { ArrowRight, Camera, Eye, EyeOff, Heart, KeyRound, Mail, MessageSquareHeart, Sparkles, UserPlus, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import AvatarBubble from '@/components/AvatarBubble';
 import AvatarStudioModal from '@/components/AvatarStudioModal';
+import CoupleConnectionHub from '@/components/CoupleConnectionHub';
 import FloatingHearts from '@/components/FloatingHearts';
 import GoogleMark from '@/components/GoogleMark';
+import { Button } from '@/design-system/Button';
 import { ACCENT_PALETTE, DEFAULT_ACCENT_COLOR } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/authStore';
 import { buildAvatarSvgDataUrl, DEFAULT_AVATAR_CONFIG } from '@/lib/avatarSvg';
 import { useAppStore } from '@/stores/useAppStore';
+import type { AuraRingId } from '@/types/models';
 
 type Stage = 'splash' | 'welcome' | 'login' | 'setup' | 'pair' | 'permissions';
 
@@ -17,10 +21,8 @@ export default function SplashAndOnboarding() {
   const {
     currentUserRole,
     onboarded,
-    pairCode,
     profiles,
     signInAsRole,
-    setPairCode,
     updateProfile,
     completeOnboarding,
   } = useAppStore();
@@ -54,6 +56,7 @@ export default function SplashAndOnboarding() {
   const [avatarPathInput, setAvatarPathInput] = useState<string>(
     () => profiles.me.avatar_path || buildAvatarSvgDataUrl(DEFAULT_AVATAR_CONFIG)
   );
+  const [auraRingInput, setAuraRingInput] = useState<AuraRingId>(profiles.me.aura_ring ?? 'heartbeat');
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
   const [accentInput, setAccentInput] = useState(profiles.me.accent_color || DEFAULT_ACCENT_COLOR);
   const [anniversaryInput, setAnniversaryInput] = useState(
@@ -61,8 +64,6 @@ export default function SplashAndOnboarding() {
   );
   const [timezoneInput] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [permNotif, setPermNotif] = useState<'idle' | 'granted' | 'denied'>('idle');
-  const [partnerCodeInput, setPartnerCodeInput] = useState('');
-  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     if (stage !== 'splash') return;
@@ -144,6 +145,7 @@ export default function SplashAndOnboarding() {
       bio: bioInput.trim() || 'Sharing moments together',
       avatar_path: avatarPathInput,
       accent_color: accentInput,
+      aura_ring: auraRingInput,
     });
     if (partnerNameInput.trim()) {
       updateProfile('partner', { display_name: partnerNameInput.trim() });
@@ -152,43 +154,6 @@ export default function SplashAndOnboarding() {
       useAppStore.getState().updateWorld({ anniversaryDate: anniversaryInput });
     }
     setStage('pair');
-  }
-
-  async function handleCopyPairCode() {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(pairCode);
-        setCopiedCode(true);
-        setTimeout(() => setCopiedCode(false), 2000);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  async function handleSharePairCode() {
-    const text = `Join my private couple space on ONLYUS! 💕 Enter my Pair Code: ${pairCode}`;
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Join me on ONLYUS',
-          text,
-          url: window.location.origin,
-        });
-        return;
-      } catch {
-        // Fallback to copy
-      }
-    }
-    void handleCopyPairCode();
-  }
-
-  function handleConnectPartnerCode(e: React.FormEvent) {
-    e.preventDefault();
-    if (partnerCodeInput.trim()) {
-      setPairCode(partnerCodeInput.trim());
-    }
-    setStage('permissions');
   }
 
   return (
@@ -524,89 +489,109 @@ export default function SplashAndOnboarding() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="relative z-10 w-full max-w-md glass rounded-[32px] p-7 shadow-glass space-y-4"
+            className="relative z-10 w-full max-w-md pro-frame-card rounded-[28px] p-6 sm:p-7 space-y-5 max-h-[92dvh] overflow-y-auto no-scrollbar"
           >
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">Customize Your Profile</h2>
-              <p className="text-xs text-white/60 mt-1">Design how your partner sees you in ONLYUS.</p>
+            {/* Pro Setup Progress */}
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <span className="text-[var(--accent-primary)]">Step 1 of 3 &middot; Profile</span>
+              <div className="flex gap-1.5">
+                <span className="h-1.5 w-6 rounded-full bg-love-gradient" />
+                <span className="h-1.5 w-4 rounded-full bg-[var(--border-strong)]" />
+                <span className="h-1.5 w-4 rounded-full bg-[var(--border-strong)]" />
+              </div>
             </div>
 
-            <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
-              <img
-                src={avatarPathInput}
-                alt="Your character"
-                className="h-16 w-16 rounded-full object-cover border border-white/25 shadow-lg shrink-0"
+            <div>
+              <h2 className="font-serif-love text-3xl text-[var(--text-primary)] tracking-tight">
+                Craft Your Character
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Customize how your portrait and outer frame appear to your partner.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-4 p-4 rounded-[20px] surface-sunken border border-[var(--border-subtle)]">
+              <AvatarBubble
+                profile={{
+                  ...profiles.me,
+                  display_name: nameInput || 'You',
+                  avatar_path: avatarPathInput,
+                  aura_ring: auraRingInput,
+                }}
+                size="md"
               />
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-white">Your Snap Character</div>
-                <p className="text-[11px] text-white/55 mt-0.5">Customize face, hair, outfit &amp; aura</p>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">Pro Portrait Studio</div>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">Face, hair, outfit &amp; outer ring</p>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="sm"
                 onClick={() => setAvatarStudioOpen(true)}
-                className="px-3.5 py-2 rounded-xl bg-love-gradient text-white text-xs font-semibold shadow-glow-pink shrink-0 min-h-[38px]"
+                className="shrink-0"
               >
                 Customize
-              </button>
+              </Button>
             </div>
 
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Your Name</label>
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="e.g. Alex"
-                maxLength={24}
-                required
-                className="w-full px-4 py-3 rounded-2xl glass text-white focus:outline-none focus:border-rose-glow text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Partner's Nickname (Optional)</label>
-              <input
-                type="text"
-                value={partnerNameInput}
-                onChange={(e) => setPartnerNameInput(e.target.value)}
-                placeholder="e.g. Jordan / My Love"
-                maxLength={24}
-                className="w-full px-4 py-3 rounded-2xl glass text-white focus:outline-none focus:border-rose-glow text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-white/60 mb-1.5">Status / Bio</label>
-              <input
-                type="text"
-                value={bioInput}
-                onChange={(e) => setBioInput(e.target.value)}
-                maxLength={60}
-                className="w-full px-4 py-3 rounded-2xl glass text-white focus:outline-none focus:border-rose-glow text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs text-white/60 mb-1.5">Anniversary</label>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Your Name</label>
                 <input
-                  type="date"
-                  value={anniversaryInput}
-                  onChange={(e) => setAnniversaryInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-2xl glass text-white text-xs focus:outline-none focus:border-rose-glow"
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="e.g. Alex"
+                  maxLength={24}
+                  required
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] surface-sunken border border-[var(--border-strong)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-white/60 mb-1.5">Accent Color</label>
-                <div className="flex gap-1.5 pt-1.5">
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Partner’s Name (Optional)</label>
+                <input
+                  type="text"
+                  value={partnerNameInput}
+                  onChange={(e) => setPartnerNameInput(e.target.value)}
+                  placeholder="e.g. Jordan"
+                  maxLength={24}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] surface-sunken border border-[var(--border-strong)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Mood / Bio</label>
+                <input
+                  type="text"
+                  value={bioInput}
+                  onChange={(e) => setBioInput(e.target.value)}
+                  maxLength={60}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] surface-sunken border border-[var(--border-strong)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Anniversary Date</label>
+                <input
+                  type="date"
+                  value={anniversaryInput}
+                  onChange={(e) => setAnniversaryInput(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[12px] surface-sunken border border-[var(--border-strong)] text-[var(--text-primary)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Couple Accent</label>
+                <div className="flex flex-wrap gap-2">
                   {ACCENT_COLORS.map((c) => (
                     <button
                       type="button"
                       key={c}
                       onClick={() => setAccentInput(c)}
-                      className={`h-7 w-7 rounded-full border-2 transition-transform ${
-                        accentInput === c ? 'border-white scale-110' : 'border-transparent'
+                      className={`min-h-[44px] min-w-[44px] h-11 w-11 rounded-full border-2 transition-transform ${
+                        accentInput === c ? 'border-[var(--text-primary)] scale-105' : 'border-transparent'
                       }`}
                       style={{ backgroundColor: c }}
                       aria-label={`Accent ${c}`}
@@ -616,17 +601,14 @@ export default function SplashAndOnboarding() {
               </div>
             </div>
 
-            <div className="text-[11px] text-white/50">
-              Timezone detected: <span className="text-white/80">{timezoneInput}</span>
+            <div className="text-[11px] text-[var(--text-muted)]">
+              Timezone: <span className="text-[var(--text-secondary)]">{timezoneInput}</span>
             </div>
 
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              type="submit"
-              className="w-full py-3.5 rounded-2xl bg-love-gradient font-semibold text-white shadow-glow-pink flex items-center justify-center gap-2"
-            >
-              Continue to Couple Pairing <ArrowRight className="h-4 w-4" />
-            </motion.button>
+            <Button type="submit" variant="primary" size="lg" className="w-full gap-2">
+              <span>Continue to QR &amp; Pairing</span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
           </motion.form>
         )}
 
@@ -636,77 +618,36 @@ export default function SplashAndOnboarding() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="relative z-10 w-full max-w-md glass rounded-[32px] p-7 shadow-glass space-y-5"
+            className="relative z-10 w-full max-w-md pro-frame-card rounded-[28px] p-5 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto no-scrollbar"
           >
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <span className="text-[var(--accent-primary)]">Step 2 of 3 &middot; QR &amp; Approval</span>
+              <div className="flex gap-1.5">
+                <span className="h-1.5 w-4 rounded-full bg-[var(--accent-primary)]" />
+                <span className="h-1.5 w-6 rounded-full bg-love-gradient" />
+                <span className="h-1.5 w-4 rounded-full bg-[var(--border-strong)]" />
+              </div>
+            </div>
+
             <div>
-              <h2 className="text-2xl font-bold bg-love-gradient bg-clip-text text-transparent">
-                Connect with Your Partner
+              <h2 className="font-serif-love text-3xl text-[var(--text-primary)] tracking-tight">
+                Link Your Characters
               </h2>
-              <p className="text-xs text-white/60 mt-1">
-                ONLYUS creates a private encrypted sanctuary strictly between two people.
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Share your QR invite or scan your partner’s code. Both partners approve before connecting.
               </p>
             </div>
 
-            {/* My Invite Code Card */}
-            <div className="glass rounded-2xl p-4 border border-rose-glow/30 space-y-3 bg-white/5">
-              <div className="text-[11px] text-white/60 uppercase font-semibold tracking-wider">
-                Your Couple Pair Code
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-xl font-bold text-white tracking-wider">
-                  {pairCode}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyPairCode}
-                    className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 text-xs"
-                  >
-                    {copiedCode ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-                    {copiedCode ? 'Copied' : 'Copy'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSharePairCode}
-                    className="p-2.5 rounded-xl bg-love-gradient text-white flex items-center gap-1.5 text-xs font-medium shadow-glow-pink"
-                  >
-                    <Share2 className="h-4 w-4" /> Share
-                  </button>
-                </div>
-              </div>
-              <p className="text-[11px] text-white/50">
-                Share this 6-digit code with your partner. Once they enter it, your private space is synced.
-              </p>
+            <CoupleConnectionHub onConnected={() => setStage('permissions')} />
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setStage('setup')}>
+                Back
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setStage('permissions')}>
+                Continue Setup <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Button>
             </div>
-
-            {/* Enter Partner's Code Form */}
-            <form onSubmit={handleConnectPartnerCode} className="space-y-3">
-              <label className="block text-xs text-white/70">Already have your partner's code?</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="ONLYUS-XXXXXX"
-                  value={partnerCodeInput}
-                  onChange={(e) => setPartnerCodeInput(e.target.value.toUpperCase())}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm font-mono tracking-wider text-white uppercase focus:outline-none focus:border-rose-glow"
-                />
-                <button
-                  type="submit"
-                  disabled={!partnerCodeInput.trim()}
-                  className="px-5 py-2.5 rounded-xl bg-love-gradient text-white font-semibold text-xs shadow-glow-pink disabled:opacity-40"
-                >
-                  Pair
-                </button>
-              </div>
-            </form>
-
-            <button
-              type="button"
-              onClick={() => setStage('permissions')}
-              className="w-full text-center text-xs text-white/50 hover:text-white pt-2 block"
-            >
-              I will connect later → Continue
-            </button>
           </motion.div>
         )}
 
@@ -765,9 +706,10 @@ export default function SplashAndOnboarding() {
       <AvatarStudioModal
         open={avatarStudioOpen}
         onClose={() => setAvatarStudioOpen(false)}
-        onApply={(dataUrl, accentColor) => {
+        onApply={(dataUrl, accentColor, auraRing) => {
           setAvatarPathInput(dataUrl);
           setAccentInput(accentColor);
+          if (auraRing) setAuraRingInput(auraRing);
         }}
       />
     </div>

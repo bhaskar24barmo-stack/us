@@ -88,7 +88,7 @@ export default function InstallAppBar() {
           <button
             onClick={handleDismiss}
             aria-label="Dismiss install bar"
-            className="h-7 w-7 rounded-full glass flex items-center justify-center text-white/60 hover:text-white"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full glass flex items-center justify-center text-white/60 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>

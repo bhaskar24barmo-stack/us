@@ -21,11 +21,12 @@ public class MainActivity extends BridgeActivity {
 
     private void handleNotificationIntent(Intent intent) {
         if (intent != null && intent.hasExtra("route")) {
-            String route = intent.getStringExtra("route");
-            if (route != null && this.bridge != null && this.bridge.getWebView() != null) {
+            String rawRoute = intent.getStringExtra("route");
+            if (rawRoute != null && !rawRoute.isEmpty() && this.bridge != null && this.bridge.getWebView() != null) {
+                final String route = "/chat".equals(rawRoute) ? "/chats" : rawRoute;
                 this.bridge.getWebView().post(() -> {
                     this.bridge.getWebView().evaluateJavascript(
-                        "if (window.location.hash !== '" + route + "') { window.location.hash = '" + route + "'; }",
+                        "if (window.location.pathname !== '" + route + "') { window.history.pushState({}, '', '" + route + "'); window.dispatchEvent(new PopStateEvent('popstate')); }",
                         null
                     );
                 });

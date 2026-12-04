@@ -1,7 +1,7 @@
-import JSZip from 'jszip';
 import type { AppStore } from '@/stores/useAppStore';
 
 export async function exportCoupleDataToZip(store: AppStore): Promise<void> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
   const exportPayload = {

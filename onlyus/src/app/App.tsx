@@ -9,6 +9,7 @@ import ConfettiBurst from '@/components/ConfettiBurst';
 import DesktopSidebar from '@/components/DesktopSidebar';
 import FloatingHearts from '@/components/FloatingHearts';
 import InstallAppBar from '@/components/InstallAppBar';
+import NativeOAuthReturnOverlay from '@/components/NativeOAuthReturnOverlay';
 import NetworkStatusPill from '@/components/NetworkStatusPill';
 import PageTransition from '@/components/PageTransition';
 import { useAuth } from '@/features/auth/authStore';
@@ -17,15 +18,18 @@ import LockGate from '@/features/lock/LockGate';
 import MediaViewerModal from '@/features/media/MediaViewerModal';
 import NotificationCenter, { ToastStack } from '@/features/notifications/NotificationCenter';
 import { subscribeCallSignals } from '@/services/callSignaling';
+import { subscribePairHandshake } from '@/services/pairingFlow';
 import {
   cancelCallNotification,
   initNotificationActionListeners,
   initNotificationChannel,
   playSoftChime,
+  savePushTokenToSupabase,
   triggerCallNotification,
   triggerDeviceNotification,
   triggerHeartbeatHaptic,
 } from '@/services/notifications';
+import { initNativeShell, registerAndroidFcmPush } from '@/features/native/capacitorBridge';
 import { CONVERSATION_ID } from '@/data/demoData';
 import { parseOnlyUsDeepLink } from '@/lib/pairing';
 import { supabase } from '@/lib/supabase';
@@ -143,7 +147,7 @@ export default function App() {
   useEffect(() => {
     const mode = settings.themeMode ?? 'dark';
     const syncTheme = () => {
-      const resolved = applyThemeToDocument(mode, settings.chatTheme);
+      const resolved = applyThemeToDocument(mode, settings.chatTheme, settings.frameStyle);
       const bg = THEME_META[resolved].bgHex;
       if (typeof document !== 'undefined') {
         document.documentElement.style.backgroundColor = bg;
@@ -166,12 +170,20 @@ export default function App() {
         lightMq?.removeEventListener?.('change', syncTheme);
       };
     }
-  }, [settings.themeMode, settings.chatTheme]);
+  }, [settings.themeMode, settings.chatTheme, settings.frameStyle]);
 
   useEffect(() => {
     useAuth.getState().init();
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
+
+    // Handle ?join=ONLYUS-XXXXXX QR web links opened directly in browser
+    if (typeof window !== 'undefined' && window.location.search) {
+      const parsedWeb = parseOnlyUsDeepLink(window.location.href);
+      if (parsedWeb.pairCode) {
+        void useAppStore.getState().sendConnectionRequest(parsedWeb.pairCode);
+      }
+    }
 
     // Handle native OAuth callback & onlyus:// pairing/chat deep links
     const handleOAuthDeepLink = async (rawUrl?: string | null) => {
@@ -179,7 +191,7 @@ export default function App() {
       if (rawUrl.startsWith('onlyus://')) {
         const parsedDeep = parseOnlyUsDeepLink(rawUrl);
         if (parsedDeep.pairCode) {
-          useAppStore.getState().setPairCode(parsedDeep.pairCode);
+          void useAppStore.getState().sendConnectionRequest(parsedDeep.pairCode);
         }
         if (parsedDeep.route && window.location.pathname !== parsedDeep.route) {
           window.history.pushState({}, '', parsedDeep.route);
@@ -187,8 +199,11 @@ export default function App() {
         }
         return;
       }
-      if (!rawUrl.startsWith('com.onlyus.app://')) return;
+      if (!rawUrl.startsWith('com.onlyus.app://') && !rawUrl.includes('/auth-callback')) return;
       await Browser.close().catch(() => {});
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('onlyus.pendingNativeOAuth');
+      }
       if (!supabase) return;
       try {
         const parsed = new URL(rawUrl);
@@ -217,17 +232,44 @@ export default function App() {
     const appUrlSub = CapApp.addListener('appUrlOpen', (data) => {
       void handleOAuthDeepLink(data.url);
     });
+    const browserDoneSub = Browser.addListener('browserFinished', () => {
+      if (supabase) void supabase.auth.getSession();
+    });
 
     initNotificationActionListeners((route) => {
-      if (window.location.pathname !== route) {
-        window.location.assign(route);
+      const normalizedRoute = route === '/chat' ? '/chats' : route;
+      if (window.location.pathname !== normalizedRoute) {
+        window.history.pushState({}, '', normalizedRoute);
+        window.dispatchEvent(new PopStateEvent('popstate'));
       }
     });
 
     return () => {
       void appUrlSub.then((h) => h.remove());
+      void browserDoneSub.then((h) => h.remove());
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUserRole || !onboarded) return;
+    const myId = useAppStore.getState().profiles[currentUserRole].id;
+    let cleanupShell: (() => void) | undefined;
+    void initNativeShell().then((fn) => {
+      cleanupShell = fn;
+    });
+    void registerAndroidFcmPush(
+      (token) => {
+        void savePushTokenToSupabase(myId, token);
+      },
+      (route) => {
+        if (window.location.pathname !== route) {
+          window.history.pushState({}, '', route);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      }
+    );
+    return () => cleanupShell?.();
+  }, [currentUserRole, onboarded]);
 
   useEffect(() => {
     if (!currentUserRole || !onboarded || !supabase) return;
@@ -317,6 +359,27 @@ export default function App() {
     });
   }, [currentUserRole, onboarded, pairCode]);
 
+  // Listen globally for partner pairing requests and approvals while logged in
+  useEffect(() => {
+    if (!currentUserRole || !onboarded || !pairCode) return;
+    const myId = useAppStore.getState().profiles[currentUserRole].id;
+    const handshake = subscribePairHandshake(pairCode, myId, (event) => {
+      const store = useAppStore.getState();
+      if (event.type === 'pair:request') {
+        store.receiveConnectionRequest(event.request);
+      } else if (event.type === 'pair:approved') {
+        store.approveConnectionRequest({
+          display_name: event.approverName,
+          avatar_path: event.approverAvatar ?? null,
+          avatar_emoji: event.approverEmoji,
+        });
+      } else if (event.type === 'pair:declined') {
+        store.declineConnectionRequest();
+      }
+    });
+    return () => handshake.unsubscribe();
+  }, [currentUserRole, onboarded, pairCode]);
+
   const wallpaperBg =
     settings.wallpaper === 'nebula'
       ? 'bg-[radial-gradient(circle_at_30%_20%,rgba(139,92,246,0.16),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(225,29,72,0.12),transparent_55%)] bg-[var(--surface-canvas)]'
@@ -326,6 +389,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={settings.reducedMotionOverride ? 'always' : 'user'}>
+      <NativeOAuthReturnOverlay />
       <BrowserRouter>
         <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)] md:p-4">
           <div

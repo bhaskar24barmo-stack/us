@@ -3,55 +3,31 @@ import { useNavigate } from 'react-router-dom';
 import {
   CheckSquare,
   BookHeart,
-  Heart,
   Clock,
   Calendar,
   StickyNote,
-  Share2,
-  Copy,
-  Check,
+  QrCode,
   Mail,
   Gem,
 } from 'lucide-react';
 import AvatarBubble from '@/components/AvatarBubble';
 import ConnectionRhythm from '@/components/ConnectionRhythm';
+import CoupleConnectionHub from '@/components/CoupleConnectionHub';
 import SharedMomentsTimeline from '@/components/SharedMomentsTimeline';
 import { Card } from '@/design-system/Card';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { Sheet } from '@/design-system/Sheet';
 import { useAppStore } from '@/stores/useAppStore';
 import { COPY } from '@/copy';
 
 export default function UsHubPage() {
   const navigate = useNavigate();
-  const { world, profiles, messages, currentUserRole, pairCode, setPairCode } = useAppStore();
-  const [copied, setCopied] = useState(false);
+  const { world, profiles, messages, currentUserRole, pairCode, connectionStatus } = useAppStore();
   const [pairingModalOpen, setPairingModalOpen] = useState(false);
-  const [codeToJoin, setCodeToJoin] = useState('');
   const role = currentUserRole ?? 'me';
   const partnerRole = role === 'me' ? 'partner' : 'me';
   const me = profiles[role];
   const partner = profiles[partnerRole];
-
-  async function handleShareCode() {
-    const text = `Connect with me on ONLYUS. Enter my Pair Code: ${pairCode}`;
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: 'ONLYUS Couple Space',
-          text,
-          url: window.location.origin,
-        });
-        return;
-      } catch {
-        // fallback to copy
-      }
-    }
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(pairCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
 
   const countdowns = (() => {
     try {
@@ -89,75 +65,27 @@ export default function UsHubPage() {
         right={
           <button
             type="button"
-            onClick={() => setPairingModalOpen((v) => !v)}
-            className="min-h-[44px] px-3 rounded-[12px] surface-card text-xs font-mono font-semibold text-[var(--text-primary)] flex items-center gap-1.5"
+            onClick={() => setPairingModalOpen(true)}
+            className="min-h-[44px] px-3.5 rounded-[12px] surface-card text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5 border border-[var(--border-strong)]"
           >
-            <Heart className="h-3.5 w-3.5 text-[var(--accent-primary)] fill-[var(--accent-primary)]" />
-            <span>{pairCode}</span>
+            <QrCode className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>
+              {connectionStatus === 'approval_pending'
+                ? 'Approve Partner'
+                : pairCode || 'Connect QR'}
+            </span>
           </button>
         }
       />
 
       <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
-        {/* Optional Couple Pairing Drawer */}
-        {pairingModalOpen && (
-          <Card className="space-y-3 border-[var(--accent-primary)]/40">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-                Private Couple Code
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                      await navigator.clipboard.writeText(pairCode);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 2000);
-                    }
-                  }}
-                  className="min-h-[36px] px-2.5 rounded-[12px] surface-sunken text-xs font-medium flex items-center gap-1"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareCode}
-                  className="min-h-[36px] px-3 rounded-[12px] bg-love-gradient text-white text-xs font-medium flex items-center gap-1"
-                >
-                  <Share2 className="h-3.5 w-3.5" /> Share
-                </button>
-              </div>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (codeToJoin.trim()) {
-                  setPairCode(codeToJoin.trim());
-                  setPairingModalOpen(false);
-                  setCodeToJoin('');
-                }
-              }}
-              className="flex gap-2 pt-2 border-t border-[var(--border-subtle)]"
-            >
-              <input
-                type="text"
-                placeholder="ONLYUS-XXXXXX"
-                value={codeToJoin}
-                onChange={(e) => setCodeToJoin(e.target.value.toUpperCase())}
-                className="flex-1 min-h-[44px] px-3 rounded-[12px] surface-sunken text-xs font-mono uppercase text-[var(--text-primary)] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!codeToJoin.trim()}
-                className="min-h-[44px] px-4 rounded-[12px] bg-love-gradient text-white text-xs font-semibold disabled:opacity-40"
-              >
-                Connect
-              </button>
-            </form>
-          </Card>
-        )}
+        <Sheet
+          open={pairingModalOpen}
+          onClose={() => setPairingModalOpen(false)}
+          title="QR & Partner Approval"
+        >
+          <CoupleConnectionHub onConnected={() => setPairingModalOpen(false)} />
+        </Sheet>
 
         {/* Hero 1: Our Journey Stats */}
         <Card variant="glow" className="space-y-3 text-left">

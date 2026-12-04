@@ -349,7 +349,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     type="button"
                     onClick={celebrateStreak}
                     aria-label="Celebrate streak"
-                    className="flex items-center gap-1 text-xs font-semibold text-amber-400 tabular-nums shrink-0"
+                    className="min-h-[44px] min-w-[44px] -my-2 px-1.5 flex items-center justify-end gap-1 text-xs font-semibold text-amber-400 tabular-nums shrink-0"
                   >
                     <Flame className="h-4 w-4 fill-amber-400" />
                     <span>{world.streakDays}d</span>

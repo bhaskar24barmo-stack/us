@@ -1,5 +1,6 @@
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { supabase } from '@/lib/supabase';
 
 let sharedNotifCtx: AudioContext | null = null;
 
@@ -230,5 +231,51 @@ export function triggerBrowserNotification(title: string, body: string) {
     });
   } catch {
     // Fallback for mobile browsers requiring service worker registration
+  }
+}
+
+export async function dispatchPartnerPush(params: {
+  recipientId?: string;
+  coupleId?: string;
+  kind: string;
+  title: string;
+  body: string;
+  route?: string;
+}): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return;
+    await supabase.functions.invoke('send-push', {
+      method: 'POST',
+      body: {
+        recipientId: params.recipientId,
+        coupleId: params.coupleId,
+        kind: params.kind,
+        title: params.title,
+        body: params.body,
+        route: params.route,
+      },
+    });
+  } catch {
+    // Best-effort remote push dispatch
+  }
+}
+
+export async function savePushTokenToSupabase(userId: string, token: string): Promise<void> {
+  if (!supabase || !userId || !token) return;
+  try {
+    await supabase.from('push_subscriptions').upsert(
+      {
+        user_id: userId,
+        endpoint: `fcm:${token}`,
+        p256dh: 'fcm-android',
+        auth: 'fcm-android',
+        expired_at: null,
+      },
+      { onConflict: 'user_id,endpoint' }
+    );
+  } catch {
+    // Ignore if table policy blocks unauthenticated/local session
   }
 }

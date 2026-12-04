@@ -258,6 +258,44 @@ input, textarea, select {
   box-shadow: var(--card-shadow);
 }
 
+/* Pro Outer Frame & Border Presets ([data-frame]) */
+[data-frame="luminous"] .surface-card,
+[data-frame="luminous"] .glass-premium {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-primary) 22%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    var(--card-shadow);
+}
+
+[data-frame="champagne"] .surface-card,
+[data-frame="champagne"] .glass-premium {
+  border-color: rgba(251, 191, 36, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(245, 158, 11, 0.16),
+    inset 0 1px 0 rgba(254, 243, 199, 0.24),
+    var(--card-shadow);
+}
+
+[data-frame="obsidian"] .surface-card,
+[data-frame="obsidian"] .glass-premium {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+  box-shadow:
+    0 20px 44px -18px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.pro-frame-card {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-primary) 26%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    var(--card-shadow);
+}
+
 .surface-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);

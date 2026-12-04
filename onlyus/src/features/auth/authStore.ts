@@ -137,6 +137,10 @@ export const useAuth = create<AuthState>((set) => ({
         ? `${window.location.origin}/`
         : undefined;
 
+    if (isNative && typeof localStorage !== 'undefined') {
+      localStorage.setItem('onlyus.pendingNativeOAuth', '1');
+    }
+
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

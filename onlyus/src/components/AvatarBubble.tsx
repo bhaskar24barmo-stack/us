@@ -19,19 +19,33 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
 
   const fallbackPx = size === 'xl' || size === 'lg' ? 40 : size === 'sm' ? 16 : 22;
 
-  const auraRing = profile.aura_ring ?? 'none';
+  const auraRing = profile.aura_ring ?? 'heartbeat';
 
-  // 3dp Aura ring outside the avatar image, never inside it
-  const outerRingClass =
+  // Sculpted Pro multi-layer outer border ring outside the avatar image
+  const outerFrameStyle =
     auraRing === 'heartbeat'
-      ? 'ring-[3px] ring-rose-500/80 ring-offset-2 ring-offset-[var(--surface-canvas)]'
+      ? {
+          ring: 'p-[2.5px] bg-gradient-to-tr from-rose-500 via-pink-400 to-violet-500 shadow-[0_0_18px_-4px_rgba(225,29,72,0.55)]',
+        }
       : auraRing === 'golden'
-      ? 'ring-[3px] ring-amber-400/85 ring-offset-2 ring-offset-[var(--surface-canvas)]'
+      ? {
+          ring: 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-yellow-500 to-orange-400 shadow-[0_0_18px_-4px_rgba(245,158,11,0.5)]',
+        }
+      : auraRing === 'celestial'
+      ? {
+          ring: 'p-[2.5px] bg-gradient-to-tr from-sky-400 via-indigo-400 to-fuchsia-500 shadow-[0_0_18px_-4px_rgba(56,189,248,0.5)]',
+        }
       : auraRing === 'flame'
-      ? 'ring-[3px] ring-orange-500/85 ring-offset-2 ring-offset-[var(--surface-canvas)]'
+      ? {
+          ring: 'p-[2.5px] bg-gradient-to-tr from-orange-500 via-amber-400 to-rose-500 shadow-[0_0_18px_-4px_rgba(249,115,22,0.5)]',
+        }
       : auraRing === 'rose'
-      ? 'ring-[3px] ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--surface-canvas)]'
-      : 'ring-1 ring-[var(--border-strong)]';
+      ? {
+          ring: 'p-[2.5px] bg-[var(--accent-primary)] shadow-[0_0_14px_-4px_var(--accent-primary)]',
+        }
+      : {
+          ring: 'p-[1.5px] bg-[var(--border-strong)]',
+        };
 
   const isLateNight = (() => {
     const hour = new Date().getHours();
@@ -43,19 +57,25 @@ export default function AvatarBubble({ profile, size = 'md', showOnline = false 
       <motion.div
         whileHover={{ scale: 1.03 }}
         whileTap={{ scale: 0.97 }}
-        className={`${dims} rounded-full overflow-hidden flex items-center justify-center ${outerRingClass} transition-all duration-200`}
-        style={{ background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))' }}
+        className={`rounded-full ${outerFrameStyle.ring} transition-all duration-200`}
       >
-        {profile.avatar_path ? (
-          <img
-            src={profile.avatar_path}
-            alt={profile.display_name}
-            className="h-full w-full object-cover object-center rounded-full"
-            loading="lazy"
-          />
-        ) : (
-          <RealEmoji emoji={profile.avatar_emoji || '💖'} size={fallbackPx} />
-        )}
+        <div className="rounded-full p-[2px] bg-[var(--surface-canvas)]">
+          <div
+            className={`${dims} rounded-full overflow-hidden flex items-center justify-center`}
+            style={{ background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))' }}
+          >
+            {profile.avatar_path ? (
+              <img
+                src={profile.avatar_path}
+                alt={profile.display_name}
+                className="h-full w-full object-cover object-center rounded-full"
+                loading="lazy"
+              />
+            ) : (
+              <RealEmoji emoji={profile.avatar_emoji || '💖'} size={fallbackPx} />
+            )}
+          </div>
+        </div>
       </motion.div>
 
       {/* Online Pulse Indicator */}

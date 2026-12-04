@@ -40,6 +40,20 @@ export type ChatThemeId =
   | 'lavender-dream';
 export type WallpaperId = 'constellation' | 'nebula' | 'hearts' | 'minimal';
 
+export type AuraRingId = 'heartbeat' | 'golden' | 'flame' | 'rose' | 'celestial' | 'none';
+export type FrameStyleId = 'luminous' | 'champagne' | 'obsidian' | 'glass';
+export type ConnectionStatus = 'unpaired' | 'invite_ready' | 'request_sent' | 'approval_pending' | 'connected';
+
+export interface PartnerConnectionRequest {
+  id: string;
+  code: string;
+  fromName: string;
+  fromAvatar?: string | null;
+  fromEmoji: string;
+  fromBio?: string;
+  requestedAt: string;
+}
+
 export interface Profile {
   id: string;
   role: UserRole;
@@ -53,7 +67,7 @@ export interface Profile {
   last_seen: string;
   accent_color: string;
   birthday: string;
-  aura_ring?: 'heartbeat' | 'golden' | 'flame' | 'rose' | 'none';
+  aura_ring?: AuraRingId;
 }
 
 export interface MediaAttachment {
@@ -207,6 +221,7 @@ export interface AppSettings {
   themeMode: ThemeId;
   chatTheme: ChatThemeId;
   wallpaper: WallpaperId;
+  frameStyle?: FrameStyleId;
   soundEffects: boolean;
   readReceipts: boolean;
   typingIndicators: boolean;

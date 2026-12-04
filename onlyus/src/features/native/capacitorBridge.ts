@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { THEME_META } from '@/design-system/tokens';
 import { realtimeManager } from '@/services/realtimeManager';
@@ -45,10 +46,40 @@ export async function initNativeShell(onBackNavigate?: () => boolean): Promise<(
   };
 }
 
+let fcmListenersRegistered = false;
+
 export async function registerAndroidFcmPush(
-  _onToken: (token: string) => void
+  onToken: (token: string) => void,
+  onNotificationTap?: (route: string) => void
 ): Promise<boolean> {
-  return false;
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    let perm = await PushNotifications.checkPermissions();
+    if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+      perm = await PushNotifications.requestPermissions();
+    }
+    if (perm.receive !== 'granted') return false;
+
+    if (!fcmListenersRegistered) {
+      fcmListenersRegistered = true;
+      await PushNotifications.addListener('registration', (token) => {
+        if (token?.value) {
+          onToken(token.value);
+        }
+      });
+      await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const data = (action.notification?.data as { route?: string } | undefined) ?? {};
+        const raw = data.route || '/chats';
+        const route = raw === '/chat' ? '/chats' : raw;
+        onNotificationTap?.(route);
+      });
+    }
+
+    await PushNotifications.register();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function checkForAppUpdate(
