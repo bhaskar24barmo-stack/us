@@ -419,7 +419,14 @@ input, textarea, select {
   color: #241a24 !important;
 }
 
-/* Protect white text inside love-gradient and dark media overlays */
+/* Protect white text inside accent buttons, love-gradient, and dark media overlays */
+[data-theme="cream"] .bg-\[var\(--accent-primary\)\],
+[data-theme="cream"] .bg-\[var\(--accent-primary\)\].text-white,
+[data-theme="cream"] .bg-\[var\(--accent-primary\)\] .text-white,
+[data-theme="cream"] .bg-emerald-500.text-white,
+[data-theme="cream"] .bg-emerald-500 .text-white,
+[data-theme="cream"] .bg-rose-500.text-white,
+[data-theme="cream"] .bg-rose-500 .text-white,
 [data-theme="cream"] .bg-love-gradient,
 [data-theme="cream"] .bg-love-gradient .text-white,
 [data-theme="cream"] .bg-love-gradient .text-white\/90,
@@ -430,6 +437,13 @@ input, textarea, select {
 [data-theme="cream"] [class*="bg-black/"] .text-white,
 [data-theme="cream"] [class*="bg-black/"] .text-white\/90,
 [data-theme="cream"] [class*="bg-black/"] .text-white\/80,
+[data-theme="light"] .bg-\[var\(--accent-primary\)\],
+[data-theme="light"] .bg-\[var\(--accent-primary\)\].text-white,
+[data-theme="light"] .bg-\[var\(--accent-primary\)\] .text-white,
+[data-theme="light"] .bg-emerald-500.text-white,
+[data-theme="light"] .bg-emerald-500 .text-white,
+[data-theme="light"] .bg-rose-500.text-white,
+[data-theme="light"] .bg-rose-500 .text-white,
 [data-theme="light"] .bg-love-gradient,
 [data-theme="light"] .bg-love-gradient .text-white,
 [data-theme="light"] .bg-love-gradient .text-white\/90,

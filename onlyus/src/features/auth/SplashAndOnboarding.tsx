@@ -14,6 +14,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
 import AvatarStudioModal from '@/components/AvatarStudioModal';
 import CoupleConnectionHub from '@/components/CoupleConnectionHub';
@@ -54,6 +55,8 @@ function resolveInitialStage(currentUserRole: string | null, onboarded: boolean)
 }
 
 export default function SplashAndOnboarding() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const {
     currentUserRole,
     onboarded,
@@ -68,18 +71,16 @@ export default function SplashAndOnboarding() {
   const [stage, setStage] = useState<Stage>(() => resolveInitialStage(currentUserRole, onboarded));
 
   useEffect(() => {
-    if (stage === 'splash' || typeof window === 'undefined') return;
+    if (stage === 'splash') return;
     const nextPath = STAGE_PATHS[stage];
-    const currentPath = window.location.pathname;
+    const currentPath = location.pathname;
     if (currentPath !== '/forgot' && currentPath !== '/reset' && currentPath !== nextPath) {
-      window.history.replaceState(null, '', nextPath);
+      navigate(nextPath, { replace: true });
     }
-  }, [stage]);
+  }, [stage, location.pathname, navigate]);
 
   function finishOnboarding() {
-    if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', '/chats');
-    }
+    navigate('/home', { replace: true });
     completeOnboarding();
   }
 
