@@ -1,5 +1,10 @@
 # ONLYUS Design System Changelog
 
+## App v2.1.0
+- Responsive laptop/desktop split layouts across onboarding (`/welcome`, `/login`, `/setup`, `/pair`, `/permissions`), Home, Us Hub, Calls, Profile, and More.
+- Partner pairing Edge Functions (`pair-create`, `pair-join`, `livekit-token`, `delete-account`) upgraded with full CORS preflight support, solo-room cleanup, and database unlink sync.
+- Instant PWA service worker activation (`skipWaiting` + `clientsClaim`) and Cream theme contrast hardening for solid accent controls.
+
 ## v2.0.0
 - Added `DESIGN_VERSION` (`2.0.0`) and `APP_VERSION` (`1.0.0`) constants synced to More -> About.
 - Standardized CSS token vocabulary in `index.css` across all 5 themes (`dark`, `cream`, `rose`, `ocean`, `emerald`) plus `auto`: added `--space-1`..`--space-8` (4px base grid), `--z-*` elevation layers, `--splash-bg`, `--status-bar`, `--accent-secondary`, and unified `--bubble-*` chat theme variables.

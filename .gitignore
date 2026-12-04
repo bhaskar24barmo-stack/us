@@ -10,5 +10,5 @@ dist/
 FirebaseRTC/
 .vercel
 
-!ONLYUS-v1.0.0.apk
 *.apk
+!ONLYUS-v2.1.0.apk
