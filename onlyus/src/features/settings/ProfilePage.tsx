@@ -187,22 +187,23 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
         }
       />
 
-      <div className="max-w-3xl mx-auto px-4 md:px-8 pt-4 space-y-6">
-        {/* 1. Connected Characters Bridge + Mutual Approval Hub */}
-        <CoupleBridgeCard
-          me={me}
-          partner={partner}
-          connectionStatus={connectionStatus}
-          pairCode={pairCode}
-          pendingRequest={pendingRequest}
-          onApproveRequest={() => approveConnectionRequest()}
-          onDeclineRequest={declineConnectionRequest}
-          onManageConnection={() => setConnectionSheetOpen(true)}
-        />
+      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-4 pb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Couple Bridge + Identity */}
+          <div className="lg:col-span-6 space-y-6">
+            <CoupleBridgeCard
+              me={me}
+              partner={partner}
+              connectionStatus={connectionStatus}
+              pairCode={pairCode}
+              pendingRequest={pendingRequest}
+              onApproveRequest={() => approveConnectionRequest()}
+              onDeclineRequest={declineConnectionRequest}
+              onManageConnection={() => setConnectionSheetOpen(true)}
+            />
 
-        {/* 2. Pro Profile Hero Identity & Outer Frame Card */}
-        <TiltCard>
-          <form onSubmit={saveProfile} className="surface-card rounded-[16px] p-5 sm:p-6 space-y-5 text-left">
+            <TiltCard>
+              <form onSubmit={saveProfile} className="surface-card rounded-[16px] p-5 sm:p-6 space-y-5 text-left">
             <div className="flex flex-col sm:flex-row sm:items-center gap-5">
               <div className="flex items-center gap-4">
                 <AvatarBubble profile={me} size="lg" showOnline />
@@ -370,7 +371,10 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             </Button>
           </form>
         </TiltCard>
+          </div>
 
+          {/* Right Column: Customization Studio & Data */}
+          <div className="lg:col-span-6 space-y-6">
         {/* 3. Customization Studio */}
         <div className="surface-card rounded-[16px] p-5 sm:p-6 space-y-5 text-left">
           <div>
@@ -576,6 +580,8 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             >
               <LogOut className="h-3.5 w-3.5" /> Sign Out
             </Button>
+          </div>
+        </div>
           </div>
         </div>
       </div>

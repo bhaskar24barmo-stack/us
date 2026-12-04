@@ -145,7 +145,7 @@ export default function CoupleBridgeCard({
         >
           <AvatarBubble profile={partnerPreview} size="md" showOnline={isConnected || isPendingApproval} />
           <span className="text-xs font-semibold text-[var(--text-primary)] truncate max-w-[84px]">
-            {isConnected || isPendingApproval ? partnerPreview.display_name : 'Partner'}
+            {partnerPreview.display_name || 'Partner'}
           </span>
         </motion.div>
       </div>

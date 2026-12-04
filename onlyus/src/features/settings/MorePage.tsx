@@ -64,28 +64,45 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
     <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
       <ScreenHeader title={<span className="font-serif-love text-2xl">More</span>} />
 
-      <div className="max-w-3xl mx-auto px-4 md:px-8 pt-4 space-y-6">
-        {/* Canonical 96dp Profile Hero Row */}
-        <Link
-          to="/profile"
-          className="surface-card rounded-[20px] p-4 flex items-center justify-between gap-4 hover:border-[var(--border-strong)] transition-colors text-left"
-        >
-          <div className="flex items-center gap-4 min-w-0">
-            <AvatarBubble profile={me} size="xl" showOnline />
-            <div className="min-w-0">
-              <div className="font-serif-love text-2xl text-[var(--text-primary)] truncate leading-tight">
-                {me.display_name}
+      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Profile Hero */}
+          <div className="lg:col-span-5 space-y-4">
+            <Link
+              to="/profile"
+              className="surface-card rounded-[16px] p-4 flex items-center justify-between gap-4 hover:border-[var(--border-strong)] transition-colors text-left"
+            >
+              <div className="flex items-center gap-4 min-w-0">
+                <AvatarBubble profile={me} size="xl" showOnline />
+                <div className="min-w-0">
+                  <div className="font-serif-love text-2xl text-[var(--text-primary)] truncate leading-tight">
+                    {me.display_name}
+                  </div>
+                  <div className="text-xs text-[var(--text-muted)] truncate mt-1">
+                    {me.status_text || 'Customize appearance & aura'}
+                  </div>
+                </div>
               </div>
-              <div className="text-xs text-[var(--text-muted)] truncate mt-1">
-                {me.status_text || 'Customize appearance & aura'}
-              </div>
+              <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
+            </Link>
+
+            <div className="hidden lg:flex items-center justify-between px-1 text-xs text-[var(--text-muted)]">
+              <span className="tabular-nums">
+                App v{APP_VERSION} &middot; Design v{DESIGN_VERSION}
+              </span>
+              <Link
+                to="/design-lab"
+                className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                <span>Theme Inspector</span>
+              </Link>
             </div>
           </div>
-          <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
-        </Link>
 
-        {/* Settings Rows (56dp min row height, 16dp left inset, inset dividers starting at text edge) */}
-        <div className="surface-card rounded-[20px] overflow-hidden text-left">
+          {/* Right Column: Settings List */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="surface-card rounded-[16px] overflow-hidden text-left">
           <Link
             to="/profile"
             className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors"
@@ -168,10 +185,10 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
             <ChevronRight className="h-5 w-5 text-[var(--text-muted)] shrink-0" />
           </button>
 
-          <div className="ml-12 border-t border-[var(--border-subtle)]" />
+          <div className="ml-12 border-t border-[var(--border-subtle)] lg:hidden" />
           <Link
             to="/design-lab"
-            className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors"
+            className="min-h-[56px] px-4 py-3 flex lg:hidden items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
               <Palette className="h-5 w-5 text-[var(--accent-secondary)] shrink-0" />
@@ -220,6 +237,8 @@ export default function MorePage({ onOpenNotifications }: { onOpenNotifications:
               {diagCopied ? 'Copied' : 'Copy'}
             </span>
           </button>
+        </div>
+          </div>
         </div>
 
         <WhatsNewSheet forceOpen={tourOpen} onClose={() => setTourOpen(false)} />

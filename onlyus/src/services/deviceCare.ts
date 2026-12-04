@@ -35,8 +35,21 @@ export async function getDeviceCareStatus(): Promise<PartnerCareStatus> {
   return { batteryPercent, isCharging, timeString };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function canSyncPresence(): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session?.user?.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function publishMyBatteryStatus(myUserId: string): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !UUID_RE.test(myUserId)) return;
+  if (!(await canSyncPresence())) return;
   try {
     const status = await getDeviceCareStatus();
     await supabase.from('user_presence').upsert(
@@ -58,7 +71,12 @@ export async function publishMyBatteryStatus(myUserId: string): Promise<void> {
 export async function fetchPartnerBatteryStatus(
   partnerUserId: string
 ): Promise<{ battery: number | null; charging: boolean; online: boolean }> {
-  if (!supabase) return { battery: null, charging: false, online: false };
+  if (!supabase || !UUID_RE.test(partnerUserId)) {
+    return { battery: null, charging: false, online: false };
+  }
+  if (!(await canSyncPresence())) {
+    return { battery: null, charging: false, online: false };
+  }
   try {
     const { data } = await supabase
       .from('user_presence')

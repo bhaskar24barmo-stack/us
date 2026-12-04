@@ -391,14 +391,22 @@ export default function App() {
     <MotionConfig reducedMotion={settings.reducedMotionOverride ? 'always' : 'user'}>
       <NativeOAuthReturnOverlay />
       <BrowserRouter>
-        <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)] md:p-4">
+        <div className="h-full w-full flex items-center justify-center bg-[var(--bg-outer)]">
           <div
-            className={`relative h-full w-full max-w-[1360px] md:h-[calc(100dvh-2rem)] md:rounded-[28px] md:border md:border-[var(--border-subtle)] md:shadow-[0_28px_90px_rgba(0,0,0,0.45)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
+            className={`relative h-full w-full overflow-hidden ${wallpaperBg}`}
           >
             {!currentUserRole || !onboarded ? (
               typeof window !== 'undefined' && window.location.pathname === '/privacy' ? (
                 <Suspense fallback={<RouteLoader />}>
                   <PrivacyPage />
+                </Suspense>
+              ) : typeof window !== 'undefined' && window.location.pathname === '/forgot' ? (
+                <Suspense fallback={<RouteLoader />}>
+                  <ForgotPasswordPage />
+                </Suspense>
+              ) : typeof window !== 'undefined' && window.location.pathname === '/reset' ? (
+                <Suspense fallback={<RouteLoader />}>
+                  <ResetPasswordPage />
                 </Suspense>
               ) : (
                 <SplashAndOnboarding />

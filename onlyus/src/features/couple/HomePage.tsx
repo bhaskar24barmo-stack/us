@@ -146,6 +146,8 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     async function fetchDailyAnswers() {
       if (!supabase) return;
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user?.id) return;
         const { data } = await supabase
           .from('daily_answers')
           .select('*')
@@ -266,7 +268,12 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
   return (
     <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
       <ScreenHeader
-        title={<span className="font-serif-love text-2xl tracking-tight">{t('app.name')}</span>}
+        title={
+          <>
+            <span className="md:hidden font-serif-love text-2xl tracking-tight">{t('app.name')}</span>
+            <span className="hidden md:inline font-serif-love text-2xl tracking-tight">{COPY.home.title}</span>
+          </>
+        }
         right={
           <>
             {onOpenNotifications && (
@@ -283,7 +290,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               type="button"
               onClick={() => setAvatarStudioOpen(true)}
               aria-label="Customize avatar"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full"
+              className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full"
             >
               <AvatarBubble profile={me} size="sm" showOnline />
             </button>
@@ -291,7 +298,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
         }
       />
 
-      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-4 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Column */}
           <div className="lg:col-span-7 space-y-6">
@@ -309,8 +316,8 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               </p>
             </TiltCard>
 
-            {/* Mood Strip (Horizontal Scroll, 44dp tap targets) */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+            {/* Mood Strip (Scroll on narrow phones, full wrap on laptop) */}
+            <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible no-scrollbar py-0.5">
               {MOOD_CHOICES.map((m) => {
                 const val = `${m.emoji} ${m.label}`;
                 const active = me.status_text === val;
@@ -336,7 +343,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
             </div>
 
             {/* Partner & Heartbeat 2-column row */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Partner Card */}
               <Card variant="surface" className="min-h-[164px] flex flex-col justify-between text-left">
                 <div className="flex items-center justify-between gap-2">
@@ -359,10 +366,10 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
 
                 <div className="space-y-1">
                   <div className="text-xs text-[var(--text-secondary)] truncate">
-                    {partner.status_text || 'Connected'}
+                    {(partner.status_text || (partnerCare.online || partner.online ? 'Connected' : 'Away')).replace(/^Online\s*[•·-]\s*/i, '')}
                   </div>
                   <div className="text-xs text-[var(--text-muted)] tabular-nums flex items-center gap-1.5">
-                    <span>{partnerCare.online || partner.online ? 'online' : 'away'}</span>
+                    <span>{partnerCare.online || partner.online ? 'Active now' : 'Away'}</span>
                     {partnerCare.battery !== null && (
                       <>
                         <span>&middot;</span>

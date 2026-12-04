@@ -113,8 +113,7 @@ export default function DesktopSidebar({
                   pathname === '/dates' ||
                   pathname === '/notes')) ||
               (item.path === '/more' &&
-                (pathname === '/profile' ||
-                  pathname === '/settings/security' ||
+                (pathname === '/settings/security' ||
                   pathname === '/design-lab' ||
                   pathname === '/privacy'));
             const Icon = item.icon;
@@ -190,7 +189,12 @@ export default function DesktopSidebar({
         <button
           type="button"
           onClick={() => navigate('/profile')}
-          className="w-full surface-card rounded-xl p-2.5 flex items-center gap-3 hover:border-[var(--border-strong)] transition-colors text-left"
+          aria-current={pathname === '/profile' ? 'page' : undefined}
+          className={`w-full rounded-[12px] p-2.5 flex items-center gap-3 transition-colors text-left border ${
+            pathname === '/profile'
+              ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/40'
+              : 'surface-card hover:border-[var(--border-strong)]'
+          }`}
         >
           <AvatarBubble profile={me} size="sm" showOnline />
           <div className="min-w-0 flex-1">

@@ -33,8 +33,9 @@ export default function CallsPage() {
         title={<span className="font-serif-love text-2xl">{COPY.calls.title}</span>}
         subtitle={lk.configured ? 'LiveKit HD Connected' : 'Private Voice & Video'}
         onBack={() => navigate('/chats')}
+        hideBackOnDesktop
         right={
-          <>
+          <div className="flex md:hidden items-center gap-1.5">
             <button
               type="button"
               onClick={() => startCall('voice')}
@@ -51,51 +52,54 @@ export default function CallsPage() {
             >
               <Video className="h-5 w-5" />
             </button>
-          </>
+          </div>
         }
       />
 
-      <div className="max-w-3xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-4 space-y-6">
         <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
 
-        {/* Quick Call Card */}
-        <Card variant="elevated" className="p-5 space-y-4">
-          <div className="flex items-center gap-3.5">
-            <AvatarBubble profile={partner} size="lg" showOnline />
-            <div className="flex-1 min-w-0 text-left">
-              <h2 className="font-serif-love text-xl text-[var(--text-primary)] truncate">
-                {partner.display_name}
-              </h2>
-              <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">
-                {partner.status_text || 'Ready to talk'}
-              </p>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Quick Call Card */}
+          <div className="lg:col-span-5">
+            <Card variant="elevated" className="p-5 space-y-4">
+              <div className="flex items-center gap-3.5">
+                <AvatarBubble profile={partner} size="lg" showOnline />
+                <div className="flex-1 min-w-0 text-left">
+                  <h2 className="font-serif-love text-xl text-[var(--text-primary)] truncate">
+                    {partner.display_name}
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">
+                    {partner.status_text || 'Ready to talk'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => startCall('voice')}
+                  className="text-xs"
+                >
+                  <Phone className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <span>{COPY.calls.voiceCall}</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => startCall('video')}
+                  className="text-xs"
+                >
+                  <Video className="h-4 w-4" />
+                  <span>{COPY.calls.videoCall}</span>
+                </Button>
+              </div>
+            </Card>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => startCall('voice')}
-              className="text-xs"
-            >
-              <Phone className="h-4 w-4 text-[var(--accent-primary)]" />
-              <span>{COPY.calls.voiceCall}</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => startCall('video')}
-              className="text-xs"
-            >
-              <Video className="h-4 w-4" />
-              <span>{COPY.calls.videoCall}</span>
-            </Button>
-          </div>
-        </Card>
-
-        {/* Recent Call History */}
-        <div className="space-y-2.5 text-left">
+          {/* Recent Call History */}
+          <div className="lg:col-span-7 space-y-2.5 text-left">
           <h3 className="text-xs font-semibold text-[var(--text-muted)] px-1">Recent Calls</h3>
           {calls.length === 0 ? (
             <EmptyState
@@ -155,6 +159,7 @@ export default function CallsPage() {
               })}
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

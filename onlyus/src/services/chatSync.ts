@@ -35,12 +35,22 @@ function mapRowToMessage(row: Record<string, unknown>): Message {
   };
 }
 
+async function hasAuthenticatedSession(): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session?.user?.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchConversationMessages(
   conversationId: string,
   limit = 40,
   beforeIso?: string
 ): Promise<Message[]> {
-  if (!supabase) return [];
+  if (!supabase || !(await hasAuthenticatedSession())) return [];
   let q = supabase
     .from('messages')
     .select('*')
@@ -61,7 +71,7 @@ export async function fetchConversationMessages(
 export async function sendOutboxMessageToSupabase(
   item: OutboxItem
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: true };
+  if (!supabase || !(await hasAuthenticatedSession())) return { ok: true };
   const allowedKinds = ['text', 'image', 'video', 'voice', 'file', 'sticker', 'gif', 'love_note', 'system', 'poll', 'whisper', 'song'];
   const safeKind = allowedKinds.includes(item.kind) ? item.kind : 'text';
 
@@ -86,7 +96,7 @@ export async function markConversationDeliveredRpc(
   conversationId: string,
   upToIso?: string
 ): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !(await hasAuthenticatedSession())) return;
   await supabase.rpc('mark_delivered', {
     cid: conversationId,
     up_to: upToIso ?? new Date().toISOString(),
@@ -97,7 +107,7 @@ export async function markConversationReadRpc(
   conversationId: string,
   upToIso?: string
 ): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !(await hasAuthenticatedSession())) return;
   await supabase.rpc('mark_read', {
     cid: conversationId,
     up_to: upToIso ?? new Date().toISOString(),
@@ -105,7 +115,7 @@ export async function markConversationReadRpc(
 }
 
 export async function toggleMessagePinRpc(messageId: string): Promise<string | null> {
-  if (!supabase) return null;
+  if (!supabase || !(await hasAuthenticatedSession())) return null;
   const { data } = await supabase.rpc('toggle_message_pin', { mid: messageId });
   return (data as string | null) ?? null;
 }
@@ -115,7 +125,7 @@ export async function searchMessagesRpc(
   query: string,
   limit = 30
 ): Promise<Message[]> {
-  if (!supabase || !query.trim()) return [];
+  if (!supabase || !query.trim() || !(await hasAuthenticatedSession())) return [];
   const { data, error } = await supabase.rpc('search_messages', {
     cid: conversationId,
     search_query: query.trim(),

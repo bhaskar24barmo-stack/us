@@ -19,7 +19,7 @@ import { syncExternalSurfaces } from '@/services/externalSync';
 import { applyThemeToDocument } from '@/design-system/tokens';
 import { createInviteExpiry, extractPairCodeFromInput, isValidPairCode } from '@/lib/pairing';
 import { fetchConversationMessages, sendOutboxMessageToSupabase } from '@/services/chatSync';
-import { invokeCreatePairInvite, invokeJoinPairInvite } from '@/services/pairingFlow';
+import { invokeCreatePairInvite, invokeJoinPairInvite, invokeLeaveCouple } from '@/services/pairingFlow';
 import { generatePairCode } from '@/services/presence';
 import { subscribeOutbox, retryOutboxItem } from '@/features/chat/outbox';
 import type {
@@ -187,7 +187,7 @@ export interface AppStore extends PersistedSlice {
   signOutDemo: () => void;
   setPairCode: (code: string) => void;
   setConversationId: (id: string) => void;
-  generatePairingInvite: () => Promise<{ code: string; expiresAt: string }>;
+  generatePairingInvite: () => Promise<{ code: string; expiresAt: string; error?: string }>;
   sendConnectionRequest: (rawInput: string) => Promise<{ ok: boolean; code?: string; error?: string }>;
   receiveConnectionRequest: (req: PartnerConnectionRequest) => void;
   approveConnectionRequest: (partnerPatch?: Partial<Profile>) => void;
@@ -373,6 +373,13 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     async generatePairingInvite() {
       const remote = await invokeCreatePairInvite();
+      if (!remote.ok && !remote.unauthenticated) {
+        return {
+          code: get().pairCode,
+          expiresAt: get().inviteExpiresAt ?? createInviteExpiry(),
+          error: remote.error ?? 'Could not reach pairing server. Check your connection and try again.',
+        };
+      }
       const code = remote.ok && remote.code ? remote.code : generatePairCode();
       const expiresAt = remote.expiresAt ?? createInviteExpiry();
       const convId = remote.coupleId || `conv-${code.toLowerCase()}`;
@@ -488,6 +495,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     disconnectCouple() {
+      void invokeLeaveCouple();
       set({
         pairCode: '',
         conversationId: CONVERSATION_ID,

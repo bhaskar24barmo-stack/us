@@ -145,7 +145,7 @@ export default function GalleryPage() {
         }
       />
 
-      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-4 space-y-6">
         <ListStateBanner
           error={uploadError}
           onRetry={() => {
@@ -221,13 +221,15 @@ export default function GalleryPage() {
 
         {/* 3-Column 4dp Gap Square Grid (Mobile), 4-5 Cols Desktop */}
         {allItems.length === 0 ? (
-          <EmptyState
-            icon="📸"
-            title={COPY.memories.emptyTitle}
-            description={COPY.memories.emptyDesc}
-            actionLabel={COPY.memories.uploadPrompt}
-            onAction={() => fileRef.current?.click()}
-          />
+          <div className="max-w-md mx-auto">
+            <EmptyState
+              icon="📸"
+              title={COPY.memories.emptyTitle}
+              description={COPY.memories.emptyDesc}
+              actionLabel={COPY.memories.uploadPrompt}
+              onAction={() => fileRef.current?.click()}
+            />
+          </div>
         ) : (
           <div className="space-y-6">
             {groupedByDate.map(([monthKey, items]) => (

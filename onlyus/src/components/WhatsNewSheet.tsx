@@ -17,39 +17,33 @@ const SEEN_V2_KEY = 'onlyus.whats_new_v2_seen';
 const V2_HIGHLIGHTS = [
   {
     icon: Heart,
-    title: 'Public Couple Space & Instant Pairing',
-    desc: 'Any couple can now join and connect instantly with a private 6-digit Pair Code or 1-tap invite link.',
-    color: 'text-pink-400 bg-pink-500/20',
+    title: 'Instant QR & Mutual Pairing',
+    desc: 'Connect privately with a 6-digit code, scannable QR, or deep link.',
   },
   {
     icon: Palette,
-    title: 'Handcrafted Design & Warm Cream Mode',
-    desc: 'Switch between Midnight Rose Dark and cozy Warm Cream appearance modes with buttery-smooth animations.',
-    color: 'text-rose-400 bg-rose-500/20',
+    title: '5 Curated Multi-Theme Modes',
+    desc: 'Midnight, Warm Cream, Rose Velvet, Oceanic, and Emerald Nocturne.',
   },
   {
     icon: Calendar,
     title: 'Date Planner & Shared Notes',
-    desc: 'Plan romantic dinners, movie nights, and weekend getaways, plus shared lists and love notes.',
-    color: 'text-amber-400 bg-amber-500/20',
+    desc: 'Coordinate outings, shared grocery/dream lists, and anniversary countdowns.',
   },
   {
     icon: Keyboard,
     title: 'System-Wide Couple Keyboard',
-    desc: 'Send romantic GIFs, stickers, and quick love messages directly into WhatsApp, Telegram, and any app.',
-    color: 'text-violet-400 bg-violet-500/20',
+    desc: 'Send stickers and quick love notes inside WhatsApp, Telegram, or any Android app.',
   },
   {
     icon: Smartphone,
     title: 'Android Home Screen Widget',
-    desc: 'Keep your days in love counter and partner’s mood check-in right on your phone’s home screen.',
-    color: 'text-rose-400 bg-rose-500/20',
+    desc: 'Keep your days together counter and partner status right on your home screen.',
   },
   {
     icon: ShieldCheck,
-    title: 'Reliable Messaging & One-Tap Backup',
-    desc: 'Automatic offline retry queue, tap-to-retry outbox, and full encrypted ZIP export of your memories.',
-    color: 'text-emerald-400 bg-emerald-500/20',
+    title: 'Offline Outbox & Encrypted ZIP',
+    desc: 'Messages queue safely offline and memories export anytime in one archive.',
   },
 ];
 
@@ -88,41 +82,37 @@ export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps
 
   return (
     <Sheet open={isOpen} onClose={handleDismiss} title="What's New in ONLYUS">
-      <div className="space-y-4 pt-1 max-h-[70vh] overflow-y-auto no-scrollbar">
-        <div className="text-center space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-soft text-xs font-semibold">
-            <Sparkles className="h-3.5 w-3.5 text-rose-glow" /> Latest Release
-          </div>
-          <p className="text-xs text-white/70">
+      <div className="space-y-4 text-left">
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <p className="text-xs text-[var(--text-secondary)]">
             A private space crafted for meaningful connection.
           </p>
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] text-[11px] font-semibold shrink-0">
+            <Sparkles className="h-3 w-3" /> Latest
+          </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[54vh] overflow-y-auto no-scrollbar pr-0.5">
           {V2_HIGHLIGHTS.map((item, idx) => {
             const Icon = item.icon;
             return (
-              <Card key={idx} variant="glass" className="p-3.5 flex items-start gap-3">
-                <div
-                  className={`h-10 w-10 rounded-2xl flex items-center justify-center shrink-0 ${item.color}`}
-                >
-                  <Icon className="h-5 w-5" />
+              <Card key={idx} variant="sunken" className="p-3 flex items-start gap-2.5">
+                <div className="h-8 w-8 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent-primary)] flex items-center justify-center shrink-0">
+                  <Icon className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h4 className="text-xs font-bold text-white mb-0.5">{item.title}</h4>
-                  <p className="text-[11px] text-white/60 leading-relaxed">{item.desc}</p>
+                  <h4 className="text-xs font-semibold text-[var(--text-primary)] mb-0.5 leading-snug">
+                    {item.title}
+                  </h4>
+                  <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">{item.desc}</p>
                 </div>
               </Card>
             );
           })}
         </div>
 
-        <Button
-          variant="primary"
-          onClick={handleDismiss}
-          className="w-full min-h-[48px] font-semibold text-sm shadow-glow-pink flex items-center justify-center gap-2 mt-2"
-        >
-          <Heart className="h-4 w-4 fill-current" /> Continue to ONLYUS
+        <Button variant="primary" size="lg" onClick={handleDismiss} className="w-full">
+          Continue to ONLYUS
         </Button>
       </div>
     </Sheet>

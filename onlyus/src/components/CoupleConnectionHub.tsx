@@ -57,9 +57,13 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
   useEffect(() => {
     if (mode === 'invite' && !pairCode && connectionStatus === 'unpaired' && !autoInviteStartedRef.current) {
       autoInviteStartedRef.current = true;
-      void generatePairingInvite().finally(() => {
-        autoInviteStartedRef.current = false;
-      });
+      void generatePairingInvite()
+        .then((res) => {
+          if (res.error) setStatusError(res.error);
+        })
+        .finally(() => {
+          autoInviteStartedRef.current = false;
+        });
     }
   }, [mode, pairCode, connectionStatus, generatePairingInvite]);
 
@@ -169,7 +173,8 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
     setStatusError(null);
     setGenerating(true);
     try {
-      await generatePairingInvite();
+      const res = await generatePairingInvite();
+      if (res.error) setStatusError(res.error);
     } finally {
       setGenerating(false);
     }
@@ -328,7 +333,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
       {statusNotice && (
         <div
           role="status"
-          className="rounded-2xl bg-emerald-500/15 border border-emerald-400/35 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2"
+          className="rounded-2xl bg-[var(--semantic-success)]/12 border border-[var(--semantic-success)]/35 px-3.5 py-2.5 text-xs text-[var(--semantic-success)] flex items-center gap-2"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusNotice}</span>
