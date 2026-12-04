@@ -138,15 +138,46 @@ begin
 end;
 $$;
 
--- Dual-answer auto-reveal trigger for daily_answers
+-- Dual-answer auto-reveal trigger for daily_answers (compatible with existing Phase-1 table)
 create table if not exists public.daily_answers (
-  couple_id uuid not null references public.couples(id) on delete cascade,
-  day date not null,
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid references public.couples(id) on delete cascade,
+  day date not null default current_date,
   user_id uuid not null references auth.users(id) on delete cascade,
-  answer text,
-  revealed boolean not null default false,
-  primary key (couple_id, day, user_id)
+  answer text not null,
+  revealed boolean not null default false
 );
+
+alter table public.daily_answers
+  add column if not exists couple_id uuid references public.couples(id) on delete cascade,
+  add column if not exists day date not null default current_date,
+  add column if not exists revealed boolean not null default false;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'daily_answers' and column_name = 'conversation_id' and is_nullable = 'NO'
+  ) then
+    alter table public.daily_answers alter column conversation_id drop not null;
+  end if;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'daily_answers' and column_name = 'question_id' and is_nullable = 'NO'
+  ) then
+    alter table public.daily_answers alter column question_id drop not null;
+  end if;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'daily_answers' and column_name = 'answer_date'
+  ) then
+    alter table public.daily_answers alter column answer_date set default current_date;
+  end if;
+end $$;
+
+create unique index if not exists daily_answers_couple_day_user_uidx
+  on public.daily_answers (couple_id, day, user_id)
+  where couple_id is not null;
 
 create or replace function public.reveal_daily_answers()
 returns trigger
@@ -157,6 +188,10 @@ as $$
 declare
   v_count int;
 begin
+  if new.couple_id is null then
+    return new;
+  end if;
+
   select count(*) into v_count
   from public.daily_answers
   where couple_id = new.couple_id and day = new.day;
@@ -183,22 +218,27 @@ alter table public.daily_answers enable row level security;
 
 drop policy if exists couples_member_select on public.couples;
 create policy couples_member_select on public.couples
-  for select using (public.is_couple_member(id));
+  for select to authenticated
+  using (public.is_couple_member(id));
 
 drop policy if exists couple_members_select on public.couple_members;
 create policy couple_members_select on public.couple_members
-  for select using (public.is_couple_member(couple_id));
+  for select to authenticated
+  using (public.is_couple_member(couple_id));
 
 drop policy if exists pair_invites_creator on public.pair_invites;
 create policy pair_invites_creator on public.pair_invites
-  for all using (created_by = (select auth.uid()))
+  for all to authenticated
+  using (created_by = (select auth.uid()))
   with check (created_by = (select auth.uid()));
 
 drop policy if exists pair_attempts_self on public.pair_attempts;
 create policy pair_attempts_self on public.pair_attempts
-  for select using (user_id = (select auth.uid()));
+  for select to authenticated
+  using (user_id = (select auth.uid()));
 
 drop policy if exists daily_answers_couple_rw on public.daily_answers;
 create policy daily_answers_couple_rw on public.daily_answers
-  for all using (public.is_couple_member(couple_id))
-  with check (public.is_couple_member(couple_id) and user_id = (select auth.uid()));
+  for all to authenticated
+  using (couple_id is not null and public.is_couple_member(couple_id))
+  with check (couple_id is not null and public.is_couple_member(couple_id) and user_id = (select auth.uid()));
