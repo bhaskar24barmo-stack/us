@@ -112,6 +112,27 @@ export async function invokeLeaveCouple(): Promise<void> {
   }
 }
 
+export async function checkServerCoupleMembership(): Promise<{
+  authenticated: boolean;
+  coupleId: string | null;
+}> {
+  if (!supabase) return { authenticated: false, coupleId: null };
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData.session?.user?.id;
+    if (!userId) return { authenticated: false, coupleId: null };
+    const { data, error } = await supabase
+      .from('couple_members')
+      .select('couple_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) return { authenticated: true, coupleId: 'unknown' };
+    return { authenticated: true, coupleId: data?.couple_id ? String(data.couple_id) : null };
+  } catch {
+    return { authenticated: false, coupleId: null };
+  }
+}
+
 export function subscribePairHandshake(
   pairCode: string,
   myUserId: string,

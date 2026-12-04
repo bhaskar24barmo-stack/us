@@ -49,6 +49,20 @@ Deno.serve(async (req) => {
 
   if (serviceKey) {
     const admin = createClient(url, serviceKey);
+    const windowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { count: recentAttempts } = await admin
+      .from('pair_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .gt('at', windowIso);
+
+    if ((recentAttempts ?? 0) >= 5) {
+      return Response.json(
+        { error: 'Too many invalid attempts — wait 15 minutes before trying again.' },
+        { status: 429, headers: CORS_HEADERS }
+      );
+    }
+
     const { data: invite } = await admin
       .from('pair_invites')
       .select('id, couple_id, created_by, expires_at, used_at')
@@ -119,7 +133,7 @@ Deno.serve(async (req) => {
   }
   if (!coupleId) {
     return Response.json(
-      { error: 'Invalid, expired, or rate-limited pairing code' },
+      { error: 'Invite code not found or expired — ask your partner to generate a new code.' },
       { status: 404, headers: CORS_HEADERS }
     );
   }

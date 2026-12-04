@@ -26,6 +26,6 @@ npm run build
 
 Keep changes focused, describe user-visible behavior and security implications, list the checks you ran, and include screenshots for visual changes when useful. Database changes should be additive where possible, have a new ordered migration, and include relevant RLS tests. Never apply a contributor's migration directly to a live deployment without review and explicit authorization.
 
-## License status
+## License
 
-The repository currently has no selected license. Until the maintainer adds one, contributions do not imply permission to reuse, redistribute, or modify this software. Please do not add a license on the maintainer's behalf.
+ONLYUS is licensed under the [MIT License](LICENSE).

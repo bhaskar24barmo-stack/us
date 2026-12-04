@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import CoupleBridgeCard from '@/components/CoupleBridgeCard';
 import QrCodeCard from '@/components/QrCodeCard';
 import { Button } from '@/design-system/Button';
-import { subscribePairHandshake } from '@/services/pairingFlow';
+import { checkServerCoupleMembership, subscribePairHandshake } from '@/services/pairingFlow';
 import { useAppStore } from '@/stores/useAppStore';
 
 interface BarcodeDetectorLike {
@@ -52,6 +52,23 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
   const autoInviteStartedRef = useRef(false);
 
   const handshakeRef = useRef<ReturnType<typeof subscribePairHandshake> | null>(null);
+
+  // If signed in to Supabase with a stale local-only "connected" state that isn't in DB couple_members, reset cleanly
+  useEffect(() => {
+    let active = true;
+    void checkServerCoupleMembership().then((res) => {
+      if (!active || !res.authenticated) return;
+      if (res.coupleId === null && connectionStatus === 'connected') {
+        disconnectCouple();
+        setStatusNotice('Session synced — generate or enter a partner code to link your accounts.');
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // Only check once when opening the connection hub
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-generate invite on first open if user selects Invite tab while unpaired
   useEffect(() => {
