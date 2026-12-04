@@ -7,8 +7,8 @@ import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
+import { UUID_RE } from '@/services/connectionEngine';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -34,9 +34,10 @@ function loadCachedJournal(): LocalJournalEntry[] {
 
 export default function JournalPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles, pairCode } = useAppStore();
+  const { currentUserRole, conversationId, profiles, pairCode } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
   const partner = profiles[currentUserRole === 'me' ? 'partner' : 'me'];
+  const hasRemoteConv = Boolean(supabase && UUID_RE.test(conversationId));
 
   const [entries, setEntries] = useState<LocalJournalEntry[]>(() => loadCachedJournal());
   const [title, setTitle] = useState('');
@@ -48,15 +49,22 @@ export default function JournalPage() {
 
   useEffect(() => {
     let mounted = true;
-    if (!supabase) return;
+    if (!supabase || !UUID_RE.test(conversationId)) {
+      return;
+    }
 
     async function fetchRemote() {
-      if (!supabase) return;
+      if (!supabase || !UUID_RE.test(conversationId)) return;
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user?.id) {
+          if (mounted) setLoading(false);
+          return;
+        }
         const { data, error } = await supabase
           .from('journal_entries')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', conversationId)
           .order('created_at', { ascending: false });
 
         if (!mounted) return;
@@ -90,10 +98,10 @@ export default function JournalPage() {
     void fetchRemote();
 
     const channel = supabase
-      .channel(`realtime-journal-${CONVERSATION_ID}`)
+      .channel(`realtime-journal-${conversationId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'journal_entries', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+        { event: '*', schema: 'public', table: 'journal_entries', filter: `conversation_id=eq.${conversationId}` },
         () => {
           void fetchRemote();
         }
@@ -104,7 +112,7 @@ export default function JournalPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [me.id, me.display_name, partner.display_name, retryTick]);
+  }, [conversationId, me.id, me.display_name, partner.display_name, retryTick]);
 
   async function addEntry(e: React.FormEvent) {
     e.preventDefault();
@@ -131,15 +139,15 @@ export default function JournalPage() {
     setTitle('');
     setBody('');
 
-    if (supabase) {
+    if (hasRemoteConv && supabase && UUID_RE.test(me.id)) {
       try {
         await supabase.from('journal_entries').insert({
           id: newId,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: conversationId,
           author_id: me.id,
           title: newEntry.title,
           body: newEntry.body,
-          visibility: newEntry.visibility,
+          visibility: newEntry.visibility === 'private' ? 'private' : 'shared',
           entry_date: new Date().toISOString().slice(0, 10),
         });
       } catch (err) {
@@ -267,7 +275,7 @@ export default function JournalPage() {
       </Card>
 
       <div className="space-y-3">
-        {loading && visibleEntries.length === 0 ? (
+        {hasRemoteConv && loading && visibleEntries.length === 0 ? (
           <ListSkeleton variant="cards" count={3} />
         ) : visibleEntries.length === 0 ? (
           <EmptyState

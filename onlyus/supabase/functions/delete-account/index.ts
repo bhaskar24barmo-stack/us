@@ -55,7 +55,6 @@ Deno.serve(async (req) => {
 
   const admin = createClient(url, serviceKey);
 
-  // Locate caller's couple membership
   const { data: membership } = await admin
     .from('couple_members')
     .select('couple_id')
@@ -64,14 +63,20 @@ Deno.serve(async (req) => {
 
   const coupleId = membership?.couple_id as string | undefined;
 
-  // Clean up user-owned rows across all tables
   await admin.from('user_devices').delete().eq('user_id', user.id);
   await admin.from('daily_answers').delete().eq('user_id', user.id);
   await admin.from('messages').delete().eq('sender_id', user.id);
   await admin.from('pair_attempts').delete().eq('user_id', user.id);
+  await admin.from('pair_requests').delete().eq('requester_id', user.id);
 
   if (coupleId) {
-    // Check if any partner still remains after deleting this user's membership
+    const { data: coupleRow } = await admin
+      .from('couples')
+      .select('conversation_id')
+      .eq('id', coupleId)
+      .maybeSingle();
+    const convId = coupleRow?.conversation_id as string | undefined;
+
     const { data: remaining } = await admin
       .from('couple_members')
       .select('user_id')
@@ -79,11 +84,19 @@ Deno.serve(async (req) => {
       .neq('user_id', user.id);
 
     await admin.from('couple_members').delete().eq('user_id', user.id);
+    if (convId) {
+      await admin.from('conversation_members').delete().eq('conversation_id', convId).eq('user_id', user.id);
+    }
 
     if (!remaining || remaining.length === 0) {
-      // Last member leaving: remove private-media storage objects and couple row (cascades shared content)
       await removeStoragePrefix(admin, 'private-media', coupleId);
+      if (convId) {
+        await removeStoragePrefix(admin, 'private-media', convId);
+        await admin.from('conversations').delete().eq('id', convId);
+      }
       await admin.from('couples').delete().eq('id', coupleId);
+    } else {
+      await admin.from('couples').update({ status: 'pending' }).eq('id', coupleId);
     }
   }
 

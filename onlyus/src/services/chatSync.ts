@@ -1,7 +1,9 @@
 import { supabase } from '@/lib/supabase';
 import type { Message, MessageKind, OutboxItem } from '@/types/models';
 
-function mapRowToMessage(row: Record<string, unknown>): Message {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function mapRowToMessage(row: Record<string, unknown>): Message {
   const payload = (row.payload as Record<string, unknown>) || {};
   const media = (payload.media as Message['media']) || null;
 
@@ -50,7 +52,7 @@ export async function fetchConversationMessages(
   limit = 40,
   beforeIso?: string
 ): Promise<Message[]> {
-  if (!supabase || !(await hasAuthenticatedSession())) return [];
+  if (!supabase || !UUID_RE.test(conversationId) || !(await hasAuthenticatedSession())) return [];
   let q = supabase
     .from('messages')
     .select('*')
@@ -72,7 +74,24 @@ export async function sendOutboxMessageToSupabase(
   item: OutboxItem
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase || !(await hasAuthenticatedSession())) return { ok: true };
-  const allowedKinds = ['text', 'image', 'video', 'voice', 'file', 'sticker', 'gif', 'love_note', 'system', 'poll', 'whisper', 'song'];
+  if (!UUID_RE.test(item.conversation_id) || !UUID_RE.test(item.sender_id)) {
+    return { ok: true };
+  }
+
+  const allowedKinds = [
+    'text',
+    'image',
+    'video',
+    'voice',
+    'file',
+    'sticker',
+    'gif',
+    'love_note',
+    'system',
+    'poll',
+    'whisper',
+    'song',
+  ];
   const safeKind = allowedKinds.includes(item.kind) ? item.kind : 'text';
 
   const { error } = await supabase.from('messages').upsert(
@@ -82,7 +101,7 @@ export async function sendOutboxMessageToSupabase(
       client_id: item.client_id,
       kind: safeKind,
       body: item.body,
-      reply_to_id: item.reply_to_id,
+      reply_to_id: item.reply_to_id && UUID_RE.test(item.reply_to_id) ? item.reply_to_id : null,
       expires_at: item.expires_at,
       payload: item.payload || {},
     },
@@ -92,11 +111,27 @@ export async function sendOutboxMessageToSupabase(
   return { ok: true };
 }
 
+export async function editRemoteMessage(clientOrId: string, body: string): Promise<void> {
+  if (!supabase || !UUID_RE.test(clientOrId) || !(await hasAuthenticatedSession())) return;
+  await supabase
+    .from('messages')
+    .update({ body, edited_at: new Date().toISOString() })
+    .or(`id.eq.${clientOrId},client_id.eq.${clientOrId}`);
+}
+
+export async function deleteRemoteMessage(clientOrId: string): Promise<void> {
+  if (!supabase || !UUID_RE.test(clientOrId) || !(await hasAuthenticatedSession())) return;
+  await supabase
+    .from('messages')
+    .update({ deleted_at: new Date().toISOString(), body: null })
+    .or(`id.eq.${clientOrId},client_id.eq.${clientOrId}`);
+}
+
 export async function markConversationDeliveredRpc(
   conversationId: string,
   upToIso?: string
 ): Promise<void> {
-  if (!supabase || !(await hasAuthenticatedSession())) return;
+  if (!supabase || !UUID_RE.test(conversationId) || !(await hasAuthenticatedSession())) return;
   await supabase.rpc('mark_delivered', {
     cid: conversationId,
     up_to: upToIso ?? new Date().toISOString(),
@@ -107,7 +142,7 @@ export async function markConversationReadRpc(
   conversationId: string,
   upToIso?: string
 ): Promise<void> {
-  if (!supabase || !(await hasAuthenticatedSession())) return;
+  if (!supabase || !UUID_RE.test(conversationId) || !(await hasAuthenticatedSession())) return;
   await supabase.rpc('mark_read', {
     cid: conversationId,
     up_to: upToIso ?? new Date().toISOString(),
@@ -115,7 +150,7 @@ export async function markConversationReadRpc(
 }
 
 export async function toggleMessagePinRpc(messageId: string): Promise<string | null> {
-  if (!supabase || !(await hasAuthenticatedSession())) return null;
+  if (!supabase || !UUID_RE.test(messageId) || !(await hasAuthenticatedSession())) return null;
   const { data } = await supabase.rpc('toggle_message_pin', { mid: messageId });
   return (data as string | null) ?? null;
 }
@@ -125,21 +160,22 @@ export async function searchMessagesRpc(
   query: string,
   limit = 30
 ): Promise<Message[]> {
-  if (!supabase || !query.trim() || !(await hasAuthenticatedSession())) return [];
+  if (!supabase || !UUID_RE.test(conversationId) || !query.trim() || !(await hasAuthenticatedSession())) return [];
   const { data, error } = await supabase.rpc('search_messages', {
-    cid: conversationId,
     search_query: query.trim(),
-    result_limit: limit,
+    lim: limit,
   });
   if (error || !data) return [];
-  return (data as Array<Record<string, unknown>>).map(mapRowToMessage);
+  return (data as Array<Record<string, unknown>>)
+    .filter((row) => String(row.conversation_id) === conversationId)
+    .map(mapRowToMessage);
 }
 
 export function subscribeToConversation(
   conversationId: string,
   onInsertOrUpdate: (msg: Message) => void
 ): () => void {
-  if (!supabase) return () => {};
+  if (!supabase || !UUID_RE.test(conversationId)) return () => {};
   const ch = supabase
     .channel(`conv:${conversationId}`)
     .on(

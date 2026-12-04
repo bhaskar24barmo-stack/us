@@ -18,6 +18,8 @@ import LockGate from '@/features/lock/LockGate';
 import MediaViewerModal from '@/features/media/MediaViewerModal';
 import NotificationCenter, { ToastStack } from '@/features/notifications/NotificationCenter';
 import { subscribeCallSignals } from '@/services/callSignaling';
+import { mapRowToMessage } from '@/services/chatSync';
+import { subscribeConnectionRealtime, UUID_RE } from '@/services/connectionEngine';
 import { subscribePairHandshake } from '@/services/pairingFlow';
 import {
   cancelCallNotification,
@@ -26,8 +28,6 @@ import {
   playSoftChime,
   savePushTokenToSupabase,
   triggerCallNotification,
-  triggerDeviceNotification,
-  triggerHeartbeatHaptic,
 } from '@/services/notifications';
 import { initNativeShell, registerAndroidFcmPush } from '@/features/native/capacitorBridge';
 import { CONVERSATION_ID } from '@/data/demoData';
@@ -119,12 +119,26 @@ function AppRoutes({
 }
 
 export default function App() {
-  const { currentUserRole, onboarded, pairCode, conversationId, settings, profiles, messages } = useAppStore();
+  const { session } = useAuth();
+  const {
+    currentUserRole,
+    onboarded,
+    coupleId,
+    pairCode,
+    conversationId,
+    connectionStatus,
+    pendingRequest,
+    settings,
+    profiles,
+    messages,
+  } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
 
   const activeRole = currentUserRole ?? 'me';
+  const partnerRole = activeRole === 'me' ? 'partner' : 'me';
   const myId = profiles[activeRole]?.id;
+  const partnerId = profiles[partnerRole]?.id;
   const unreadChats = messages.filter((m) => m.sender_id !== myId && !m.read_at && !m.deleted_at).length;
 
   useEffect(() => {
@@ -273,45 +287,24 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUserRole || !onboarded || !supabase) return;
-    const myId = useAppStore.getState().profiles[currentUserRole].id;
-    const partner = useAppStore.getState().profiles[currentUserRole === 'me' ? 'partner' : 'me'];
     const activeConvId = conversationId || (pairCode ? `conv-${pairCode.toLowerCase()}` : CONVERSATION_ID);
+    if (!UUID_RE.test(activeConvId)) return;
 
     const ch = supabase
       .channel(`app-messages-${activeConvId}`)
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'messages',
           filter: `conversation_id=eq.${activeConvId}`,
         },
         (payload) => {
-          const row = payload.new as Record<string, unknown>;
-          if (row && row.sender_id !== myId) {
-            void useAppStore.getState().syncRemoteMessages();
-            const preview =
-              row.kind === 'gif'
-                ? 'Sent a GIF 🎞️'
-                : row.kind === 'sticker'
-                ? 'Sent a sticker ✨'
-                : row.kind === 'whisper'
-                ? 'Sent a Secret Whisper 🤫'
-                : row.kind === 'image'
-                ? 'Sent a photo snap'
-                : row.kind === 'video'
-                ? 'Sent a video snap'
-                : row.kind === 'voice'
-                ? 'Sent a voice note'
-                : (row.body as string) || 'Sent you a message';
-
-            void triggerDeviceNotification(partner.display_name, preview);
-            void triggerHeartbeatHaptic();
-            if (useAppStore.getState().settings.soundEffects) {
-              playSoftChime(row.kind === 'whisper' ? 'whisper' : 'receive');
-            }
-          }
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row?.id) return;
+          const mapped = mapRowToMessage(row);
+          useAppStore.getState().receiveLiveMessage(mapped);
         }
       )
       .subscribe();
@@ -323,62 +316,105 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUserRole || !onboarded) return;
-    return subscribeCallSignals(pairCode, currentUserRole, (signal) => {
-      const state = useAppStore.getState();
-      const partner = state.profiles[currentUserRole === 'me' ? 'partner' : 'me'];
+    const callRoomKey = coupleId || pairCode;
+    return subscribeCallSignals(
+      callRoomKey,
+      currentUserRole,
+      (signal) => {
+        const state = useAppStore.getState();
+        const partner = state.profiles[currentUserRole === 'me' ? 'partner' : 'me'];
 
-      if (signal.type === 'call:ring') {
-        if (!state.activeCall) {
-          useAppStore.setState({
-            activeCall: {
-              id: signal.callId,
-              kind: signal.kind,
-              direction: 'incoming',
-              status: 'ringing',
-              minimized: false,
-              startedAt: null,
-              simulated: false,
-            },
-          });
-          if (state.settings.soundEffects) playSoftChime('ring');
-          void triggerCallNotification(partner.display_name, signal.kind);
+        if (signal.type === 'call:ring') {
+          if (!state.activeCall) {
+            useAppStore.setState({
+              activeCall: {
+                id: signal.callId,
+                kind: signal.kind,
+                direction: 'incoming',
+                status: 'ringing',
+                minimized: false,
+                startedAt: null,
+                simulated: false,
+              },
+            });
+            if (state.settings.soundEffects) playSoftChime('ring');
+            void triggerCallNotification(partner.display_name, signal.kind);
+          }
+        } else if (signal.type === 'call:accept') {
+          void cancelCallNotification();
+          if (state.activeCall?.id === signal.callId && state.activeCall.status === 'ringing') {
+            useAppStore.setState({
+              activeCall: { ...state.activeCall, status: 'active', startedAt: Date.now() },
+            });
+          }
+        } else if (signal.type === 'call:decline' || signal.type === 'call:end') {
+          void cancelCallNotification();
+          if (state.activeCall?.id === signal.callId) {
+            useAppStore.setState({ activeCall: null });
+          }
         }
-      } else if (signal.type === 'call:accept') {
-        void cancelCallNotification();
-        if (state.activeCall?.id === signal.callId && state.activeCall.status === 'ringing') {
-          useAppStore.setState({
-            activeCall: { ...state.activeCall, status: 'active', startedAt: Date.now() },
-          });
-        }
-      } else if (signal.type === 'call:decline' || signal.type === 'call:end') {
-        void cancelCallNotification();
-        if (state.activeCall?.id === signal.callId) {
-          useAppStore.setState({ activeCall: null });
-        }
-      }
-    });
-  }, [currentUserRole, onboarded, pairCode]);
+      },
+      myId
+    );
+  }, [currentUserRole, onboarded, coupleId, pairCode, myId]);
 
-  // Listen globally for partner pairing requests and approvals while logged in
+  // Authoritative Supabase Realtime sync for pairing requests, partner profile & presence
   useEffect(() => {
-    if (!currentUserRole || !onboarded || !pairCode) return;
-    const myId = useAppStore.getState().profiles[currentUserRole].id;
+    const uid = session?.user?.id;
+    if (!uid) return;
+    return subscribeConnectionRealtime(
+      {
+        userId: uid,
+        coupleId: coupleId ?? null,
+        partnerId: partnerId && UUID_RE.test(partnerId) ? partnerId : null,
+      },
+      {
+        onConnectionChanged: () => {
+          void useAppStore.getState().hydrateConnectionFromServer();
+        },
+        onPartnerProfileUpdated: (patch) => {
+          const state = useAppStore.getState();
+          const active = state.currentUserRole ?? 'me';
+          const pRole = active === 'me' ? 'partner' : 'me';
+          state.updateProfile(pRole, patch);
+        },
+        onPartnerPresenceUpdated: (patch) => {
+          const state = useAppStore.getState();
+          const active = state.currentUserRole ?? 'me';
+          const pRole = active === 'me' ? 'partner' : 'me';
+          state.updateProfile(pRole, patch);
+        },
+      }
+    );
+  }, [session?.user?.id, coupleId, partnerId]);
+
+  // Fast Realtime broadcast handshake accelerator while pairCode is active
+  useEffect(() => {
+    if (!pairCode || !myId) return;
     const handshake = subscribePairHandshake(pairCode, myId, (event) => {
       const store = useAppStore.getState();
       if (event.type === 'pair:request') {
-        store.receiveConnectionRequest(event.request);
+        if (!session) {
+          store.receiveConnectionRequest(event.request);
+        } else {
+          void store.hydrateConnectionFromServer();
+        }
       } else if (event.type === 'pair:approved') {
-        store.approveConnectionRequest({
-          display_name: event.approverName,
-          avatar_path: event.approverAvatar ?? null,
-          avatar_emoji: event.approverEmoji,
-        });
+        if (!session) {
+          void store.approveConnectionRequest({
+            display_name: event.approverName,
+            avatar_path: event.approverAvatar ?? null,
+            avatar_emoji: event.approverEmoji,
+          });
+        } else {
+          void store.hydrateConnectionFromServer();
+        }
       } else if (event.type === 'pair:declined') {
-        store.declineConnectionRequest();
+        void store.declineConnectionRequest();
       }
     });
     return () => handshake.unsubscribe();
-  }, [currentUserRole, onboarded, pairCode]);
+  }, [pairCode, myId, session]);
 
   const wallpaperBg =
     settings.wallpaper === 'nebula'
@@ -418,6 +454,38 @@ export default function App() {
                     <FloatingHearts density="subtle" />
                   )}
                   <ToastStack />
+                  {connectionStatus === 'approval_pending' && pendingRequest && (
+                    <div
+                      role="dialog"
+                      aria-label="Partner connection request"
+                      className="fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 w-[min(92vw,420px)] surface-elevated border border-[var(--accent-primary)]/45 rounded-[20px] p-4 shadow-[var(--card-shadow)] space-y-3"
+                    >
+                      <div>
+                        <div className="text-xs font-bold text-[var(--text-primary)]">
+                          {pendingRequest.fromName} wants to connect with you
+                        </div>
+                        <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                          Approve to link your characters, chat, calls, and memories.
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void useAppStore.getState().declineConnectionRequest()}
+                          className="flex-1 min-h-[40px] rounded-[12px] surface-sunken border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        >
+                          Decline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void useAppStore.getState().approveConnectionRequest()}
+                          className="flex-1 min-h-[40px] rounded-[12px] bg-[var(--accent-primary)] text-xs font-semibold text-white"
+                        >
+                          Approve &amp; Connect
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <InstallAppBar />
                   <NetworkStatusPill />
                   <ConfettiBurst />

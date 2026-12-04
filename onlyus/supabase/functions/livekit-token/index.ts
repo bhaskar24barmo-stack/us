@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const lkKey = Deno.env.get('LIVEKIT_API_KEY') ?? '';
   const lkSecret = Deno.env.get('LIVEKIT_API_SECRET') ?? '';
+  const lkUrl = Deno.env.get('LIVEKIT_URL') ?? '';
   if (!lkKey || !lkSecret) {
     return Response.json({ error: 'LiveKit credentials missing' }, { status: 500, headers: CORS_HEADERS });
   }
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
     sub: user.id,
     nbf: now,
     exp: now + 600,
-    video: { roomJoin: true, room, canPublish: true, canSubscribe: true },
+    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true },
   });
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
@@ -76,5 +77,5 @@ Deno.serve(async (req) => {
   const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(`${header}.${payload}`));
   const token = `${header}.${payload}.${base64Url(new Uint8Array(sig))}`;
 
-  return Response.json({ token, room, expires_in: 600 }, { headers: CORS_HEADERS });
+  return Response.json({ token, room, url: lkUrl || undefined, expires_in: 600 }, { headers: CORS_HEADERS });
 });

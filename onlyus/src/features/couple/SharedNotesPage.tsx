@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Pin,
@@ -7,12 +7,15 @@ import {
   Trash2,
   StickyNote,
 } from 'lucide-react';
-import { ListStateBanner } from '@/components/ListStateGuard';
+import { ListSkeleton, ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { Sheet } from '@/design-system/Sheet';
+import { COPY } from '@/copy';
+import { supabase } from '@/lib/supabase';
+import { UUID_RE } from '@/services/connectionEngine';
 import { useAppStore } from '@/stores/useAppStore';
 
 interface SharedNote {
@@ -63,8 +66,10 @@ const COLOR_MAP = {
 
 export default function SharedNotesPage() {
   const navigate = useNavigate();
-  const { profiles, currentUserRole, pairCode } = useAppStore();
+  const { profiles, currentUserRole, conversationId, pairCode } = useAppStore();
+  const me = profiles[currentUserRole ?? 'me'];
   const partnerName = profiles[currentUserRole === 'me' ? 'partner' : 'me'].display_name;
+  const hasRemoteConv = Boolean(supabase && UUID_RE.test(conversationId));
 
   const [notes, setNotes] = useState<SharedNote[]>(() => {
     try {
@@ -74,6 +79,84 @@ export default function SharedNotesPage() {
       return INITIAL_NOTES;
     }
   });
+  const [loading, setLoading] = useState(() => hasRemoteConv);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!supabase || !UUID_RE.test(conversationId)) {
+      return;
+    }
+
+    async function fetchRemote() {
+      if (!supabase || !UUID_RE.test(conversationId)) return;
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user?.id) {
+          if (mounted) setLoading(false);
+          return;
+        }
+        const { data, error } = await supabase
+          .from('shared_notes')
+          .select('*')
+          .eq('conversation_id', conversationId)
+          .order('updated_at', { ascending: false });
+
+        if (!mounted) return;
+        if (error) {
+          setSyncError(COPY.errors.syncLoad);
+          setLoading(false);
+          return;
+        }
+        if (data) {
+          const mapped: SharedNote[] = data.map((d: {
+            id: string;
+            title: string;
+            body: string;
+            pinned: boolean;
+            color?: string;
+            updated_at: string;
+          }) => ({
+            id: d.id,
+            title: d.title,
+            content: d.body,
+            color: (['rose', 'purple', 'amber', 'emerald', 'sky'].includes(d.color || '')
+              ? d.color
+              : 'rose') as SharedNote['color'],
+            isPinned: Boolean(d.pinned),
+            updated_at: d.updated_at,
+          }));
+          setNotes(mapped);
+          setSyncError(null);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+        }
+      } catch (err) {
+        console.warn('Failed to fetch remote shared notes:', err);
+        if (mounted) setSyncError(COPY.errors.syncLoad);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    void fetchRemote();
+
+    const ch = supabase
+      .channel(`realtime-notes-${conversationId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shared_notes', filter: `conversation_id=eq.${conversationId}` },
+        () => {
+          void fetchRemote();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      if (supabase) void supabase.removeChannel(ch);
+    };
+  }, [conversationId, retryTick]);
 
   const [search, setSearch] = useState('');
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -111,47 +194,83 @@ export default function SharedNotesPage() {
     setIsAddOpen(true);
   };
 
-  const handleSaveNote = () => {
+  const handleSaveNote = async () => {
     if (!title.trim() && !content.trim()) return;
+    const now = new Date().toISOString();
+    const resolvedTitle = title.trim() || 'Untitled Note';
+    const resolvedContent = content.trim();
 
     if (editingNote) {
       const updated = notes.map((n) =>
         n.id === editingNote.id
           ? {
               ...n,
-              title: title.trim() || 'Untitled Note',
-              content: content.trim(),
+              title: resolvedTitle,
+              content: resolvedContent,
               color,
               isPinned,
-              updated_at: new Date().toISOString(),
+              updated_at: now,
             }
           : n
       );
       saveNotes(updated);
+      setIsAddOpen(false);
+      if (hasRemoteConv && supabase && UUID_RE.test(editingNote.id)) {
+        await supabase
+          .from('shared_notes')
+          .update({
+            title: resolvedTitle,
+            body: resolvedContent,
+            color,
+            pinned: isPinned,
+            updated_at: now,
+          })
+          .eq('id', editingNote.id);
+      }
     } else {
+      const newId =
+        typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `note-${Date.now()}`;
       const newNote: SharedNote = {
-        id: `note-${Date.now()}`,
-        title: title.trim() || 'Untitled Note',
-        content: content.trim(),
+        id: newId,
+        title: resolvedTitle,
+        content: resolvedContent,
         color,
         isPinned,
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       };
       saveNotes([newNote, ...notes]);
+      setIsAddOpen(false);
+      if (hasRemoteConv && supabase && UUID_RE.test(me.id)) {
+        await supabase.from('shared_notes').insert({
+          id: newId,
+          conversation_id: conversationId,
+          author_id: me.id,
+          title: resolvedTitle,
+          body: resolvedContent,
+          color,
+          pinned: isPinned,
+        });
+      }
     }
-
-    setIsAddOpen(false);
   };
 
-  const togglePin = (id: string, e: React.MouseEvent) => {
+  const togglePin = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = notes.map((n) => (n.id === id ? { ...n, isPinned: !n.isPinned } : n));
+    const target = notes.find((n) => n.id === id);
+    const nextPinned = !target?.isPinned;
+    const updated = notes.map((n) => (n.id === id ? { ...n, isPinned: nextPinned } : n));
     saveNotes(updated);
+    if (hasRemoteConv && supabase && UUID_RE.test(id)) {
+      await supabase.from('shared_notes').update({ pinned: nextPinned }).eq('id', id);
+    }
   };
 
-  const deleteNote = (id: string, e: React.MouseEvent) => {
+  const deleteNote = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     saveNotes(notes.filter((n) => n.id !== id));
+    if (hasRemoteConv && supabase && UUID_RE.test(id)) {
+      await supabase.from('shared_notes').delete().eq('id', id);
+    }
   };
 
   const filteredNotes = notes
@@ -184,7 +303,16 @@ export default function SharedNotesPage() {
       />
 
       <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-4">
-        <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
+        <ListStateBanner
+          error={syncError}
+          onRetry={() => {
+            setSyncError(null);
+            setLoading(true);
+            setRetryTick((n) => n + 1);
+          }}
+          showUnpaired
+          paired={Boolean(pairCode)}
+        />
 
         {/* Search Input */}
         <div className="flex items-center gap-2 rounded-[12px] surface-card px-3.5 min-h-[44px]">
@@ -199,7 +327,9 @@ export default function SharedNotesPage() {
         </div>
 
         {/* Notes Grid */}
-        {filteredNotes.length === 0 ? (
+        {hasRemoteConv && loading && notes.length === 0 ? (
+          <ListSkeleton variant="cards" count={3} />
+        ) : filteredNotes.length === 0 ? (
           <EmptyState
             icon={<StickyNote className="h-5 w-5" />}
             title="No notes found"

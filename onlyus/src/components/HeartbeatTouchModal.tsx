@@ -11,32 +11,39 @@ interface Props {
 }
 
 export default function HeartbeatTouchModal({ open, onClose }: Props) {
-  const { currentUserRole, pairCode, profiles } = useAppStore();
+  const { currentUserRole, coupleId, pairCode, profiles } = useAppStore();
   const role = currentUserRole ?? 'me';
+  const me = profiles[role];
   const partner = profiles[role === 'me' ? 'partner' : 'me'];
+  const roomKey = coupleId || pairCode || 'local';
 
   const [myHolding, setMyHolding] = useState(false);
   const [partnerHolding, setPartnerHolding] = useState(false);
   const pulseIntervalRef = useRef<number | null>(null);
+  const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   // Broadcast channel for instantaneous touch synchronization
   useEffect(() => {
     if (!open || !supabase) return;
-    const topic = `onlyus-touch-${pairCode}`;
-    const ch = supabase.channel(topic);
+    const topic = `onlyus-touch-${roomKey}`;
+    const ch = supabase.channel(topic, { config: { broadcast: { self: false } } });
 
     ch.on('broadcast', { event: 'touch' }, ({ payload }) => {
-      if (payload?.role !== role) {
+      if (payload?.senderId && payload.senderId !== me.id) {
+        setPartnerHolding(Boolean(payload?.holding));
+      } else if (!payload?.senderId && payload?.role !== role) {
         setPartnerHolding(Boolean(payload?.holding));
       }
     }).subscribe();
+    channelRef.current = ch;
 
     return () => {
+      channelRef.current = null;
       void supabase?.removeChannel(ch);
       setMyHolding(false);
       setPartnerHolding(false);
     };
-  }, [open, pairCode, role]);
+  }, [open, roomKey, role, me.id]);
 
   // Synchronized heartbeat haptics and soft chimes when both are holding
   const isSynchronized = myHolding && partnerHolding;
@@ -68,12 +75,11 @@ export default function HeartbeatTouchModal({ open, onClose }: Props) {
       triggerHeartbeatHaptic();
       playSoftChime('whisper');
     }
-    if (supabase) {
-      const topic = `onlyus-touch-${pairCode}`;
-      void supabase.channel(topic).send({
+    if (channelRef.current) {
+      void channelRef.current.send({
         type: 'broadcast',
         event: 'touch',
-        payload: { role, holding },
+        payload: { role, senderId: me.id, holding },
       });
     }
   }

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import type { Session, User } from '@supabase/supabase-js';
+import { CONVERSATION_ID, DEMO_PROFILES } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -48,6 +49,7 @@ function syncAppStoreUser(session: Session | null) {
       display_name: resolvedName,
     });
     store.completeOnboarding();
+    void store.hydrateConnectionFromServer();
   }
 }
 
@@ -77,7 +79,22 @@ export const useAuth = create<AuthState>((set) => ({
       });
 
       if (event === 'SIGNED_OUT') {
-        useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
+        if (typeof localStorage !== 'undefined') localStorage.removeItem('onlyus.v5');
+        useAppStore.setState({
+          currentUserRole: null,
+          onboarded: false,
+          coupleId: null,
+          pairCode: '',
+          conversationId: CONVERSATION_ID,
+          connectionStatus: 'unpaired',
+          inviteExpiresAt: null,
+          pendingRequest: null,
+          profiles: DEMO_PROFILES,
+          messages: [],
+          calls: [],
+          notifications: [],
+          activeCall: null,
+        });
       } else {
         syncAppStoreUser(session);
       }
@@ -189,12 +206,42 @@ export const useAuth = create<AuthState>((set) => ({
 
   async signOut() {
     if (supabase) await supabase.auth.signOut({ scope: 'local' });
-    useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
+    if (typeof localStorage !== 'undefined') localStorage.removeItem('onlyus.v5');
+    useAppStore.setState({
+      currentUserRole: null,
+      onboarded: false,
+      coupleId: null,
+      pairCode: '',
+      conversationId: CONVERSATION_ID,
+      connectionStatus: 'unpaired',
+      inviteExpiresAt: null,
+      pendingRequest: null,
+      profiles: DEMO_PROFILES,
+      messages: [],
+      calls: [],
+      notifications: [],
+      activeCall: null,
+    });
   },
 
   async signOutEverywhere() {
     if (supabase) await supabase.auth.signOut({ scope: 'global' });
-    useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
+    if (typeof localStorage !== 'undefined') localStorage.removeItem('onlyus.v5');
+    useAppStore.setState({
+      currentUserRole: null,
+      onboarded: false,
+      coupleId: null,
+      pairCode: '',
+      conversationId: CONVERSATION_ID,
+      connectionStatus: 'unpaired',
+      inviteExpiresAt: null,
+      pendingRequest: null,
+      profiles: DEMO_PROFILES,
+      messages: [],
+      calls: [],
+      notifications: [],
+      activeCall: null,
+    });
   },
 
   async sendReset(email) {

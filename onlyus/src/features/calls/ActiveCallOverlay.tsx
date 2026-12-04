@@ -27,7 +27,7 @@ import { useAppStore } from '@/stores/useAppStore';
 type RomanticFilter = 'none' | 'candlelight' | 'moonlight' | 'rose';
 
 export default function ActiveCallOverlay() {
-  const { activeCall, currentUserRole, pairCode, profiles, acceptCall, declineCall, endCall, toggleMinimizeCall, addLoveLetter } =
+  const { activeCall, currentUserRole, coupleId, pairCode, profiles, acceptCall, declineCall, endCall, toggleMinimizeCall, addLoveLetter } =
     useAppStore();
 
   const role = currentUserRole ?? 'me';
@@ -88,11 +88,12 @@ export default function ActiveCallOverlay() {
     }
 
     const ctrl = new CallSessionController();
-    const lk = new LiveKitCallAdapter(`onlyus-${pairCode}`);
+    const lkRoomName = coupleId ? `call:${coupleId}` : `onlyus-${pairCode}`;
+    const lk = new LiveKitCallAdapter(lkRoomName);
     ctrlRef.current = ctrl;
     lkRef.current = lk;
     void lk
-      .connect(activeCall.kind, `${role}-${me.display_name}`, (el) => {
+      .connect(activeCall.kind, me.id || `${role}-${me.display_name}`, (el) => {
         const container = remoteMediaRef.current;
         if (!container) return;
         container.innerHTML = '';

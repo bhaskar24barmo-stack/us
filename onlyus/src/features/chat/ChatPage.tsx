@@ -99,6 +99,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const navigate = useNavigate();
   const {
     currentUserRole,
+    coupleId,
     pairCode,
     conversationId,
     profiles,
@@ -195,9 +196,10 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   }, [messages.length, settings.readReceipts, markAllRead]);
 
   useEffect(() => {
+    const roomKey = coupleId || pairCode;
     const client = new OpenPresenceClient(
       role,
-      pairCode,
+      roomKey,
       (snap) => {
         updateProfile(partnerRole, {
           online: snap.online,
@@ -207,7 +209,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       },
       (incoming) => {
         receiveLiveMessage(incoming);
-      }
+      },
+      me.id,
+      partner.id
     );
     presenceRef.current = client;
     client.start(true);
@@ -215,7 +219,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       client.stop();
       presenceRef.current = null;
     };
-  }, [role, partnerRole, pairCode, updateProfile, receiveLiveMessage]);
+  }, [role, partnerRole, coupleId, pairCode, me.id, partner.id, updateProfile, receiveLiveMessage]);
 
   const lastBroadcastedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -267,6 +271,36 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     return messages.filter((m) => m.body?.toLowerCase().includes(q));
   }, [messages, searchQuery]);
 
+  function sendAndSync(payload: Parameters<typeof sendMessage>[0]) {
+    const created = sendMessage(payload);
+    const outboxPayload: Record<string, unknown> = {};
+    if (created.sticker_id) outboxPayload.sticker_id = created.sticker_id;
+    if (created.gif_id) outboxPayload.gif_id = created.gif_id;
+    if (created.gif_url) outboxPayload.gif_url = created.gif_url;
+    if (created.gif_title) outboxPayload.gif_title = created.gif_title;
+    if (created.poll) outboxPayload.poll = created.poll;
+    if (created.song) outboxPayload.song = created.song;
+    if (created.media) outboxPayload.media = created.media;
+    if (created.revealed) outboxPayload.revealed = created.revealed;
+    if (created.saved_in_chat) outboxPayload.saved_in_chat = created.saved_in_chat;
+    if (created.is_snap) outboxPayload.is_snap = created.is_snap;
+
+    void enqueueOutbox({
+      client_id: created.client_id,
+      conversation_id: created.conversation_id,
+      sender_id: created.sender_id,
+      kind: created.kind,
+      body: created.body,
+      reply_to_id: created.reply_to_id,
+      expires_at: created.expires_at,
+      payload: outboxPayload,
+      status: 'pending',
+      attempts: 0,
+      created_at: created.created_at,
+    }).then(() => flushOutbox(sendOutboxMessageToSupabase));
+    return created;
+  }
+
   function handleSend(e?: React.FormEvent) {
     e?.preventDefault();
     const trimmed = text.trim().slice(0, 4000);
@@ -279,8 +313,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           ? crypto.randomUUID()
           : `cli-${Date.now()}`;
 
-      // Optimistic instant local display
+      // Optimistic instant local display using the exact same clientId
       sendMessage({
+        client_id: clientId,
         kind: attach.type,
         body: trimmed || null,
         media: {
@@ -349,29 +384,13 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       return;
     }
 
-    const clientId =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `cli-${Date.now()}`;
     const kind = whisperMode ? 'whisper' : 'text';
-    sendMessage({
+    sendAndSync({
       kind,
       body: trimmed,
       reply_to_id: replyTo?.id ?? null,
       ttlSec,
     });
-    void enqueueOutbox({
-      client_id: clientId,
-      conversation_id: activeConversationId,
-      sender_id: me.id,
-      kind,
-      body: trimmed,
-      reply_to_id: replyTo?.id ?? null,
-      expires_at: ttlSec ? new Date(Date.now() + ttlSec * 1000).toISOString() : null,
-      status: 'pending',
-      attempts: 0,
-      created_at: new Date().toISOString(),
-    }).then(() => flushOutbox(sendOutboxMessageToSupabase));
     setWhisperMode(false);
     setText('');
     setReplyTo(null);
@@ -1205,7 +1224,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 type="button"
                 onClick={() => {
                   if (!pollQ.trim() || !pollOpt1.trim() || !pollOpt2.trim()) return;
-                  sendMessage({
+                  sendAndSync({
                     kind: 'poll',
                     poll: {
                       question: pollQ.trim(),
@@ -1255,12 +1274,12 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           {pickerOpen && (
             <StickerPicker
               onSelectSticker={(stk) => {
-                sendMessage({ kind: 'sticker', sticker_id: stk.id, ttlSec });
+                sendAndSync({ kind: 'sticker', sticker_id: stk.id, ttlSec });
                 setPickerOpen(false);
               }}
               onSelectEmoji={(em) => setText((t) => t + em)}
               onSelectGif={(gif) => {
-                sendMessage({
+                sendAndSync({
                   kind: 'gif',
                   gif_id: gif.id,
                   gif_url: gif.url,
@@ -1378,7 +1397,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               <button
                 type="button"
                 onClick={() => {
-                  sendMessage({
+                  sendAndSync({
                     kind: 'song',
                     song: { title: 'Until I Found You', artist: 'Stephen Sanchez' },
                     ttlSec,
@@ -1393,7 +1412,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               <button
                 type="button"
                 onClick={() => {
-                  sendMessage({ kind: 'love_note', body: 'Thinking of you right now' });
+                  sendAndSync({ kind: 'love_note', body: 'Thinking of you right now' });
                   setStormKey((k) => k + 1);
                   setActionsOpen(false);
                 }}
@@ -1411,7 +1430,12 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             onSend={(url, durationSec, blob) => {
               setRecordingVoice(false);
               const vocId = `voc-${Date.now()}`;
+              const clientId =
+                typeof crypto !== 'undefined' && crypto.randomUUID
+                  ? crypto.randomUUID()
+                  : `cli-${Date.now()}`;
               sendMessage({
+                client_id: clientId,
                 kind: 'voice',
                 media: { id: vocId, type: 'voice', url, durationSec, isObjectUrl: true },
               });
@@ -1426,7 +1450,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     });
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
                     await enqueueOutbox({
-                      client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${Date.now()}`,
+                      client_id: clientId,
                       conversation_id: activeConversationId,
                       sender_id: me.id,
                       kind: 'voice',

@@ -3,7 +3,7 @@
   "installCommand": "cd onlyus && npm install",
   "buildCommand": "cd onlyus && npm run build",
   "outputDirectory": "onlyus/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",

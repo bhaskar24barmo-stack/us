@@ -8,9 +8,9 @@ import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
 import { countdownLabel } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
+import { UUID_RE } from '@/services/connectionEngine';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -34,9 +34,10 @@ function loadCachedCountdowns(): LocalCountdown[] {
 
 export default function CountdownsPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles, world, pairCode } = useAppStore();
+  const { currentUserRole, conversationId, profiles, world, pairCode } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
+  const hasRemoteConv = Boolean(supabase && UUID_RE.test(conversationId));
 
   const [items, setItems] = useState<LocalCountdown[]>(() => loadCachedCountdowns());
   const [title, setTitle] = useState('');
@@ -50,15 +51,22 @@ export default function CountdownsPage() {
   // Load from Supabase on mount and subscribe to realtime updates
   useEffect(() => {
     let mounted = true;
-    if (!supabase) return;
+    if (!supabase || !UUID_RE.test(conversationId)) {
+      return;
+    }
 
     async function fetchRemote() {
-      if (!supabase) return;
+      if (!supabase || !UUID_RE.test(conversationId)) return;
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user?.id) {
+          if (mounted) setLoading(false);
+          return;
+        }
         const { data, error } = await supabase
           .from('countdowns')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', conversationId)
           .order('target_at', { ascending: true });
 
         if (!mounted) return;
@@ -90,10 +98,10 @@ export default function CountdownsPage() {
     void fetchRemote();
 
     const channel = supabase
-      .channel(`realtime-countdowns-${CONVERSATION_ID}`)
+      .channel(`realtime-countdowns-${conversationId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'countdowns', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+        { event: '*', schema: 'public', table: 'countdowns', filter: `conversation_id=eq.${conversationId}` },
         () => {
           void fetchRemote();
         }
@@ -104,7 +112,7 @@ export default function CountdownsPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [retryTick]);
+  }, [conversationId, retryTick]);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -130,11 +138,11 @@ export default function CountdownsPage() {
     setDate('');
 
     // Sync to Supabase
-    if (supabase) {
+    if (hasRemoteConv && supabase && UUID_RE.test(me.id)) {
       try {
         await supabase.from('countdowns').insert({
           id: newId,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: conversationId,
           title: newItem.title,
           target_at: new Date(newItem.targetAt).toISOString(),
           emoji: newItem.emoji,
@@ -241,7 +249,7 @@ export default function CountdownsPage() {
       </Card>
 
       <div className="space-y-2.5">
-        {loading && items.length === 0 ? (
+        {hasRemoteConv && loading && items.length === 0 ? (
           <ListSkeleton variant="list" count={3} />
         ) : items.length === 0 ? (
           <EmptyState

@@ -88,9 +88,8 @@ export async function uploadPrivateMedia(params: {
   }
 
   params.onProgress?.(85);
-  // Get permanent public URL for instant, reliable loading across devices
-  const { data: pubData } = supabase.storage.from('private-media').getPublicUrl(storagePath);
-  const mediaUrl = pubData?.publicUrl || (await getSignedMediaUrl(storagePath)) || '';
+  // Private bucket: generate a signed URL (never getPublicUrl on a private bucket)
+  const mediaUrl = (await getSignedMediaUrl(storagePath)) || '';
 
   if (!mediaUrl) {
     return { error: 'Could not generate media URL.' };

@@ -2,15 +2,22 @@ import { supabase } from '@/lib/supabase';
 import type { CallKind, UserRole } from '@/types/models';
 
 export type CallSignalPayload =
-  | { type: 'call:ring'; callId: string; kind: CallKind; fromRole: UserRole }
-  | { type: 'call:accept'; callId: string; fromRole: UserRole }
-  | { type: 'call:decline'; callId: string; fromRole: UserRole }
-  | { type: 'call:end'; callId: string; fromRole: UserRole };
+  | { type: 'call:ring'; callId: string; kind: CallKind; fromRole: UserRole; fromUserId?: string }
+  | { type: 'call:accept'; callId: string; fromRole: UserRole; fromUserId?: string }
+  | { type: 'call:decline'; callId: string; fromRole: UserRole; fromUserId?: string }
+  | { type: 'call:end'; callId: string; fromRole: UserRole; fromUserId?: string };
 
 const activeChannels = new Map<string, ReturnType<NonNullable<typeof supabase>['channel']>>();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function broadcastCallSignal(pairCode: string, payload: CallSignalPayload): void {
-  const topic = `onlyus-call-${pairCode}`;
+function resolveTopic(roomKey: string): string {
+  const clean = roomKey.trim();
+  return `onlyus-call-${clean || 'local'}`;
+}
+
+export function broadcastCallSignal(roomKey: string, payload: CallSignalPayload): void {
+  if (!roomKey.trim()) return;
+  const topic = resolveTopic(roomKey);
 
   try {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -40,15 +47,23 @@ export function broadcastCallSignal(pairCode: string, payload: CallSignalPayload
 }
 
 export function subscribeCallSignals(
-  pairCode: string,
+  roomKey: string,
   myRole: UserRole,
   onSignal: (payload: CallSignalPayload) => void,
+  myUserId?: string
 ): () => void {
-  const topic = `onlyus-call-${pairCode}`;
+  if (!roomKey.trim()) return () => {};
+  const topic = resolveTopic(roomKey);
   let bc: BroadcastChannel | null = null;
+  const hasRealUid = Boolean(myUserId && UUID_RE.test(myUserId));
 
   const handle = (payload: CallSignalPayload | undefined) => {
-    if (!payload || payload.fromRole === myRole) return;
+    if (!payload) return;
+    if (hasRealUid && payload.fromUserId) {
+      if (payload.fromUserId === myUserId) return;
+    } else if (payload.fromRole === myRole) {
+      return;
+    }
     onSignal(payload);
   };
 

@@ -9,6 +9,7 @@ export type PairSignalEvent =
       type: 'pair:approved';
       code: string;
       coupleId?: string;
+      conversationId?: string;
       approverName: string;
       approverAvatar?: string | null;
       approverEmoji: string;
@@ -34,23 +35,30 @@ export async function invokeCreatePairInvite(): Promise<{
   ok: boolean;
   unauthenticated?: boolean;
   coupleId?: string;
+  conversationId?: string;
   code?: string;
   expiresAt?: string;
+  alreadyPaired?: boolean;
   error?: string;
 }> {
   if (!supabase) return { ok: false, unauthenticated: true };
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) return { ok: false, unauthenticated: true };
-    const { data, error } = await supabase.functions.invoke('pair-create', { method: 'POST' });
+    const { data, error } = await supabase.functions.invoke('pair-create', {
+      method: 'POST',
+      body: { action: 'create' },
+    });
     if (error || !data?.code) {
       return { ok: false, error: await extractEdgeError(error, 'Could not create invite code') };
     }
     return {
       ok: true,
       coupleId: String(data.couple_id ?? ''),
+      conversationId: data.conversation_id ? String(data.conversation_id) : undefined,
       code: normalizePairCode(String(data.code)),
       expiresAt: data.expires_at ? String(data.expires_at) : undefined,
+      alreadyPaired: Boolean(data.already_paired),
     };
   } catch (err) {
     return { ok: false, error: await extractEdgeError(err, 'Could not reach pairing service') };
@@ -59,8 +67,15 @@ export async function invokeCreatePairInvite(): Promise<{
 
 export async function invokeJoinPairInvite(rawInput: string): Promise<{
   ok: boolean;
+  unauthenticated?: boolean;
   code?: string;
+  status?: 'request_sent' | 'connected';
+  requestId?: string;
   coupleId?: string;
+  conversationId?: string;
+  hostName?: string;
+  hostAvatar?: string | null;
+  hostEmoji?: string;
   error?: string;
 }> {
   const code = extractPairCodeFromInput(rawInput);
@@ -68,33 +83,86 @@ export async function invokeJoinPairInvite(rawInput: string): Promise<{
     return { ok: false, error: 'Enter a valid 6-character pairing code or QR link.' };
   }
   if (!supabase) {
-    return { ok: true, code };
+    return { ok: true, unauthenticated: true, code, status: 'request_sent' };
   }
   let hasSession = false;
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     hasSession = Boolean(sessionData.session);
     if (!hasSession) {
-      return { ok: true, code };
+      return { ok: true, unauthenticated: true, code, status: 'request_sent' };
     }
     const { data, error } = await supabase.functions.invoke('pair-join', {
       method: 'POST',
-      body: { code },
+      body: { code, mode: 'request' },
     });
     if (error) {
       return { ok: false, error: await extractEdgeError(error, 'Could not verify invite code.') };
     }
-    if (!data?.joined) {
-      return { ok: false, error: 'Invite code was invalid or expired.' };
+    if (!data?.ok && !data?.joined) {
+      return { ok: false, error: data?.error ?? 'Invite code was invalid or expired.' };
     }
     return {
       ok: true,
       code,
+      status: data.status === 'connected' || data.joined ? 'connected' : 'request_sent',
+      requestId: data.request_id ? String(data.request_id) : undefined,
       coupleId: data.couple_id ? String(data.couple_id) : undefined,
+      conversationId: data.conversation_id ? String(data.conversation_id) : undefined,
+      hostName: data.host_name ? String(data.host_name) : undefined,
+      hostAvatar: data.host_avatar ? String(data.host_avatar) : null,
+      hostEmoji: data.host_emoji ? String(data.host_emoji) : undefined,
     };
   } catch (err) {
-    if (!hasSession) return { ok: true, code };
+    if (!hasSession) return { ok: true, unauthenticated: true, code, status: 'request_sent' };
     return { ok: false, error: await extractEdgeError(err, 'Could not reach pairing service.') };
+  }
+}
+
+export async function invokeApprovePairRequest(requestId: string): Promise<{
+  ok: boolean;
+  coupleId?: string;
+  conversationId?: string;
+  pairCode?: string;
+  error?: string;
+}> {
+  if (!supabase) return { ok: true };
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return { ok: true };
+    const { data, error } = await supabase.functions.invoke('pair-create', {
+      method: 'POST',
+      body: { action: 'approve', request_id: requestId },
+    });
+    if (error || !data?.ok) {
+      return { ok: false, error: await extractEdgeError(error, data?.error ?? 'Could not approve request.') };
+    }
+    return {
+      ok: true,
+      coupleId: data.couple_id ? String(data.couple_id) : undefined,
+      conversationId: data.conversation_id ? String(data.conversation_id) : undefined,
+      pairCode: data.pair_code ? String(data.pair_code) : undefined,
+    };
+  } catch (err) {
+    return { ok: false, error: await extractEdgeError(err, 'Could not approve connection request.') };
+  }
+}
+
+export async function invokeDeclinePairRequest(requestId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return { ok: true };
+    const { error } = await supabase.functions.invoke('pair-create', {
+      method: 'POST',
+      body: { action: 'decline', request_id: requestId },
+    });
+    if (error) {
+      return { ok: false, error: await extractEdgeError(error, 'Could not decline request.') };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: await extractEdgeError(err, 'Could not decline request.') };
   }
 }
 

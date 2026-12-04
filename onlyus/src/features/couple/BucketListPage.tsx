@@ -7,8 +7,8 @@ import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
+import { UUID_RE } from '@/services/connectionEngine';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -31,8 +31,9 @@ function loadCachedBucket(): BucketItem[] {
 
 export default function BucketListPage() {
   const navigate = useNavigate();
-  const { currentUserRole, profiles, pairCode } = useAppStore();
+  const { currentUserRole, conversationId, profiles, pairCode } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
+  const hasRemoteConv = Boolean(supabase && UUID_RE.test(conversationId));
   const [items, setItems] = useState<BucketItem[]>(() => loadCachedBucket());
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(() => Boolean(supabase) && loadCachedBucket().length === 0);
@@ -42,15 +43,22 @@ export default function BucketListPage() {
   // Fetch from Supabase on mount and listen to realtime updates
   useEffect(() => {
     let mounted = true;
-    if (!supabase) return;
+    if (!supabase || !UUID_RE.test(conversationId)) {
+      return;
+    }
 
     async function fetchRemote() {
-      if (!supabase) return;
+      if (!supabase || !UUID_RE.test(conversationId)) return;
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user?.id) {
+          if (mounted) setLoading(false);
+          return;
+        }
         const { data, error } = await supabase
           .from('bucket_list_items')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', conversationId)
           .order('created_at', { ascending: false });
 
         if (!mounted) return;
@@ -86,10 +94,10 @@ export default function BucketListPage() {
     void fetchRemote();
 
     const channel = supabase
-      .channel(`realtime-bucket-${CONVERSATION_ID}`)
+      .channel(`realtime-bucket-${conversationId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'bucket_list_items', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+        { event: '*', schema: 'public', table: 'bucket_list_items', filter: `conversation_id=eq.${conversationId}` },
         () => {
           void fetchRemote();
         }
@@ -100,7 +108,7 @@ export default function BucketListPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [currentUserRole, me.id, me.display_name, profiles, retryTick]);
+  }, [conversationId, currentUserRole, me.id, me.display_name, profiles, retryTick]);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -116,11 +124,11 @@ export default function BucketListPage() {
     localStorage.setItem(STORAGE, JSON.stringify(next));
     setDraft('');
 
-    if (supabase) {
+    if (hasRemoteConv && supabase && UUID_RE.test(me.id)) {
       try {
         await supabase.from('bucket_list_items').insert({
           id: newId,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: conversationId,
           title: newItem.title,
           created_by: me.id,
           sort: 0,
@@ -211,7 +219,7 @@ export default function BucketListPage() {
           paired={Boolean(pairCode)}
         />
 
-        {loading && items.length === 0 ? (
+        {hasRemoteConv && loading && items.length === 0 ? (
           <ListSkeleton variant="list" count={3} />
         ) : items.length === 0 ? (
           <EmptyState

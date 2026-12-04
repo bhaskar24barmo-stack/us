@@ -18,9 +18,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     let unsubRevoke = () => {};
     (async () => {
       if (!supabase) { setCheck('ok'); return; }
-      const { data } = await supabase.from('approved_users').select('id').eq('user_id', uid).maybeSingle();
-      if (cancelled) return;
-      if (!data) { setCheck('denied'); await signOut(); return; }
       const deviceOk = await registerDevice(uid);
       if (cancelled) return;
       if (!deviceOk) { await signOut(); return; }

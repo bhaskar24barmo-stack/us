@@ -47,6 +47,8 @@ export type ConnectionStatus = 'unpaired' | 'invite_ready' | 'request_sent' | 'a
 export interface PartnerConnectionRequest {
   id: string;
   code: string;
+  coupleId?: string;
+  requesterId?: string;
   fromName: string;
   fromAvatar?: string | null;
   fromEmoji: string;

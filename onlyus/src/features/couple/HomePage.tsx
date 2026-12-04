@@ -29,12 +29,12 @@ import { Button } from '@/design-system/Button';
 import { Card } from '@/design-system/Card';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
 import { Preferences } from '@capacitor/preferences';
 import { t } from '@/lib/i18n';
 import { daysTogetherCount, getNextMilestone } from '@/lib/dates';
 import { promptOfTheDay } from '@/lib/prompts';
 import { supabase } from '@/lib/supabase';
+import { UUID_RE } from '@/services/connectionEngine';
 import { fetchPartnerBatteryStatus, publishMyBatteryStatus } from '@/services/deviceCare';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
@@ -53,6 +53,8 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
   const navigate = useNavigate();
   const {
     currentUserRole,
+    coupleId,
+    conversationId,
     pairCode,
     profiles,
     world,
@@ -111,25 +113,26 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     void syncPresenceAndBattery();
     const interval = setInterval(() => void syncPresenceAndBattery(), 30000);
 
-    const presenceChan = supabase
-      ? supabase
-          .channel(`realtime-presence-home`)
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'user_presence', filter: `user_id=eq.${partner.id}` },
-            (payload) => {
-              if (payload.new && mounted) {
-                const row = payload.new as { battery_level: number | null; is_charging: boolean; is_online: boolean };
-                setPartnerCare({
-                  battery: row.battery_level ?? null,
-                  charging: Boolean(row.is_charging),
-                  online: Boolean(row.is_online),
-                });
+    const presenceChan =
+      supabase && UUID_RE.test(partner.id)
+        ? supabase
+            .channel(`realtime-presence-home-${partner.id}`)
+            .on(
+              'postgres_changes',
+              { event: '*', schema: 'public', table: 'user_presence', filter: `user_id=eq.${partner.id}` },
+              (payload) => {
+                if (payload.new && mounted) {
+                  const row = payload.new as { battery_level: number | null; is_charging: boolean; is_online: boolean };
+                  setPartnerCare({
+                    battery: row.battery_level ?? null,
+                    charging: Boolean(row.is_charging),
+                    online: Boolean(row.is_online),
+                  });
+                }
               }
-            }
-          )
-          .subscribe()
-      : null;
+            )
+            .subscribe()
+        : null;
 
     return () => {
       mounted = false;
@@ -142,23 +145,27 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
   useEffect(() => {
     let mounted = true;
     const todayStr = new Date().toISOString().slice(0, 10);
+    const hasCouple = Boolean(coupleId && UUID_RE.test(coupleId));
+    const hasConv = Boolean(conversationId && UUID_RE.test(conversationId));
 
     async function fetchDailyAnswers() {
-      if (!supabase) return;
+      if (!supabase || (!hasCouple && !hasConv)) return;
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         if (!sessionData.session?.user?.id) return;
-        const { data } = await supabase
-          .from('daily_answers')
-          .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
-          .eq('answer_date', todayStr);
+        const query = hasCouple
+          ? supabase.from('daily_answers').select('*').eq('couple_id', coupleId!).eq('day', todayStr)
+          : supabase.from('daily_answers').select('*').eq('conversation_id', conversationId).eq('answer_date', todayStr);
+        const { data } = await query;
 
         if (data && mounted) {
-          const myRow = data.find((a: { user_id: string; answer: string }) => a.user_id === me.id);
-          const partnerRow = data.find((a: { user_id: string; answer: string }) => a.user_id === partner.id);
+          const rows = data as Array<{ user_id: string; answer: string; revealed?: boolean }>;
+          const myRow = rows.find((a) => a.user_id === me.id);
+          const partnerRow = rows.find((a) => a.user_id === partner.id);
           if (myRow) updateWorld({ myAnswer: myRow.answer });
-          if (partnerRow) updateWorld({ partnerAnswer: partnerRow.answer });
+          if (partnerRow && (partnerRow.revealed || myRow)) {
+            updateWorld({ partnerAnswer: partnerRow.answer });
+          }
         }
       } catch (err) {
         console.warn('Failed to fetch daily answers:', err);
@@ -167,24 +174,30 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
 
     void fetchDailyAnswers();
 
-    const answersChan = supabase
-      ? supabase
-          .channel(`realtime-answers-home`)
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'daily_answers', filter: `conversation_id=eq.${CONVERSATION_ID}` },
-            () => {
-              void fetchDailyAnswers();
-            }
-          )
-          .subscribe()
-      : null;
+    const answersChan =
+      supabase && (hasCouple || hasConv)
+        ? supabase
+            .channel(`realtime-answers-home-${coupleId || conversationId}`)
+            .on(
+              'postgres_changes',
+              {
+                event: '*',
+                schema: 'public',
+                table: 'daily_answers',
+                filter: hasCouple ? `couple_id=eq.${coupleId}` : `conversation_id=eq.${conversationId}`,
+              },
+              () => {
+                void fetchDailyAnswers();
+              }
+            )
+            .subscribe()
+        : null;
 
     return () => {
       mounted = false;
       if (supabase && answersChan) void supabase.removeChannel(answersChan);
     };
-  }, [me.id, partner.id, updateWorld]);
+  }, [coupleId, conversationId, me.id, partner.id, updateWorld]);
 
   const daysTogether = useMemo(
     () => daysTogetherCount(world.anniversaryDate || new Date(nowMs).toISOString().slice(0, 10), new Date(nowMs)),
@@ -237,14 +250,15 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     triggerHeartbeatHaptic();
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    if (supabase) {
+    if (supabase && UUID_RE.test(me.id) && (coupleId || UUID_RE.test(conversationId))) {
       try {
         await supabase.from('daily_answers').insert({
           id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `da-${Date.now()}`,
-          conversation_id: CONVERSATION_ID,
-          question_id: '4a28983c-da6f-4ffd-a948-decab3ce394f',
+          couple_id: coupleId && UUID_RE.test(coupleId) ? coupleId : null,
+          conversation_id: UUID_RE.test(conversationId) ? conversationId : null,
           user_id: me.id,
           answer: txt,
+          day: todayStr,
           answer_date: todayStr,
         });
       } catch (err) {

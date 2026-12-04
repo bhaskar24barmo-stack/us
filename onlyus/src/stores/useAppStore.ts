@@ -18,8 +18,20 @@ import {
 import { syncExternalSurfaces } from '@/services/externalSync';
 import { applyThemeToDocument } from '@/design-system/tokens';
 import { createInviteExpiry, extractPairCodeFromInput, isValidPairCode } from '@/lib/pairing';
-import { fetchConversationMessages, sendOutboxMessageToSupabase } from '@/services/chatSync';
-import { invokeCreatePairInvite, invokeJoinPairInvite, invokeLeaveCouple } from '@/services/pairingFlow';
+import { fetchConversationMessages, editRemoteMessage, deleteRemoteMessage, markConversationReadRpc, sendOutboxMessageToSupabase } from '@/services/chatSync';
+import {
+  fetchServerConnectionState,
+  syncCoupleStartedOnToServer,
+  syncProfilePatchToServer,
+  UUID_RE,
+} from '@/services/connectionEngine';
+import {
+  invokeApprovePairRequest,
+  invokeCreatePairInvite,
+  invokeDeclinePairRequest,
+  invokeJoinPairInvite,
+  invokeLeaveCouple,
+} from '@/services/pairingFlow';
 import { generatePairCode } from '@/services/presence';
 import { subscribeOutbox, retryOutboxItem } from '@/features/chat/outbox';
 import type {
@@ -64,6 +76,7 @@ export interface InAppToast {
 interface PersistedSlice {
   currentUserRole: UserRole | null;
   onboarded: boolean;
+  coupleId: string | null;
   pairCode: string;
   conversationId: string;
   connectionStatus: ConnectionStatus;
@@ -127,6 +140,7 @@ function loadInitial(): PersistedSlice {
       return {
         currentUserRole: parsed.currentUserRole ?? null,
         onboarded: parsed.onboarded ?? false,
+        coupleId: parsed.coupleId ?? null,
         pairCode: resolvedPair,
         conversationId: resolvedConvId,
         connectionStatus: resolvedConnStatus,
@@ -149,6 +163,7 @@ function loadInitial(): PersistedSlice {
   return {
     currentUserRole: null,
     onboarded: false,
+    coupleId: null,
     pairCode: '',
     conversationId: CONVERSATION_ID,
     connectionStatus: 'unpaired',
@@ -187,11 +202,12 @@ export interface AppStore extends PersistedSlice {
   signOutDemo: () => void;
   setPairCode: (code: string) => void;
   setConversationId: (id: string) => void;
+  hydrateConnectionFromServer: () => Promise<void>;
   generatePairingInvite: () => Promise<{ code: string; expiresAt: string; error?: string }>;
-  sendConnectionRequest: (rawInput: string) => Promise<{ ok: boolean; code?: string; error?: string }>;
+  sendConnectionRequest: (rawInput: string) => Promise<{ ok: boolean; code?: string; status?: 'request_sent' | 'connected'; error?: string }>;
   receiveConnectionRequest: (req: PartnerConnectionRequest) => void;
-  approveConnectionRequest: (partnerPatch?: Partial<Profile>) => void;
-  declineConnectionRequest: () => void;
+  approveConnectionRequest: (partnerPatch?: Partial<Profile>) => Promise<{ ok: boolean; error?: string }>;
+  declineConnectionRequest: () => Promise<void>;
   disconnectCouple: () => void;
   updateProfile: (role: UserRole, patch: Partial<Profile>) => void;
   receiveLiveMessage: (msg: Message) => void;
@@ -199,6 +215,7 @@ export interface AppStore extends PersistedSlice {
 
   // Chat
   sendMessage: (payload: {
+    client_id?: string;
     kind: MessageKind;
     body?: string | null;
     media?: MediaAttachment | null;
@@ -211,7 +228,7 @@ export interface AppStore extends PersistedSlice {
     revealed?: boolean;
     reply_to_id?: string | null;
     ttlSec?: number | null;
-  }) => void;
+  }) => Message;
   votePoll: (messageId: string, optionId: string) => void;
   revealWhisper: (messageId: string) => void;
   setMyVibe: (vibe: string) => void;
@@ -292,6 +309,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     const merged: PersistedSlice = {
       currentUserRole: next.currentUserRole !== undefined ? next.currentUserRole : s.currentUserRole,
       onboarded: next.onboarded !== undefined ? next.onboarded : s.onboarded,
+      coupleId: next.coupleId !== undefined ? next.coupleId : s.coupleId,
       pairCode: next.pairCode !== undefined ? next.pairCode : s.pairCode,
       conversationId: next.conversationId !== undefined ? next.conversationId : s.conversationId,
       connectionStatus: next.connectionStatus !== undefined ? next.connectionStatus : s.connectionStatus,
@@ -371,6 +389,146 @@ export const useAppStore = create<AppStore>((set, get) => {
       sync({ conversationId: id });
     },
 
+    async hydrateConnectionFromServer() {
+      const server = await fetchServerConnectionState();
+      if (!server || !server.authenticated) return;
+
+      const s = get();
+      const role = s.currentUserRole ?? 'me';
+      const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
+      const nextProfiles = { ...s.profiles };
+
+      if (server.me) {
+        const currentMe = nextProfiles[role];
+        const serverName = server.me.display_name;
+        const resolvedName =
+          serverName && serverName !== 'You'
+            ? serverName
+            : currentMe.display_name;
+        nextProfiles[role] = {
+          ...currentMe,
+          id: server.me.id || server.user_id || currentMe.id,
+          display_name: resolvedName,
+          nickname: server.me.nickname ?? currentMe.nickname,
+          avatar_path: server.me.avatar_path !== undefined ? server.me.avatar_path : currentMe.avatar_path,
+          avatar_emoji: server.me.avatar_emoji || currentMe.avatar_emoji,
+          bio: server.me.bio ?? currentMe.bio,
+          status_text: server.me.status_text ?? currentMe.status_text,
+          accent_color: server.me.accent_color || currentMe.accent_color,
+          birthday: server.me.birthday ?? currentMe.birthday,
+          aura_ring: (server.me.aura_ring as Profile['aura_ring']) || currentMe.aura_ring,
+        };
+      }
+
+      let nextCoupleId: string | null = null;
+      let nextConvId = CONVERSATION_ID;
+      let nextPairCode = '';
+      let nextStatus: ConnectionStatus = 'unpaired';
+      let nextPending: PartnerConnectionRequest | null = null;
+      let nextExpiresAt: string | null = server.invite_expires_at ?? null;
+      let nextWorld = s.world;
+
+      if (server.couple) {
+        nextCoupleId = server.couple.id;
+        nextConvId = server.couple.conversation_id || server.couple.id;
+        nextPairCode = server.couple.pair_code || s.pairCode || '';
+        if (server.couple.started_on) {
+          nextWorld = { ...nextWorld, anniversaryDate: server.couple.started_on };
+        }
+
+        if (server.couple.member_count >= 2 || server.couple.status === 'connected') {
+          nextStatus = 'connected';
+          nextExpiresAt = null;
+          if (server.partner) {
+            nextProfiles[partnerRole] = {
+              ...nextProfiles[partnerRole],
+              id: server.partner.id,
+              role: partnerRole,
+              display_name: server.partner.display_name || nextProfiles[partnerRole].display_name,
+              nickname: server.partner.nickname || '',
+              avatar_path: server.partner.avatar_path,
+              avatar_emoji: server.partner.avatar_emoji || '🌸',
+              bio: server.partner.bio || '',
+              status_text: server.partner.status_text || 'Connected',
+              accent_color: server.partner.accent_color || '#8b5cf6',
+              birthday: server.partner.birthday || '',
+              aura_ring: server.partner.aura_ring || 'heartbeat',
+              online: Boolean(server.partner.online),
+              last_seen: server.partner.last_seen || new Date().toISOString(),
+            };
+          }
+        } else if (server.incoming_request) {
+          nextStatus = 'approval_pending';
+          nextPending = {
+            id: server.incoming_request.id,
+            coupleId: server.incoming_request.couple_id,
+            requesterId: server.incoming_request.requester_id,
+            code: server.incoming_request.code || nextPairCode,
+            fromName: server.incoming_request.fromName,
+            fromAvatar: server.incoming_request.fromAvatar ?? null,
+            fromEmoji: server.incoming_request.fromEmoji || '💖',
+            fromBio: server.incoming_request.fromBio ?? '',
+            requestedAt: server.incoming_request.requestedAt,
+          };
+        } else if (server.outgoing_request) {
+          nextStatus = 'request_sent';
+        } else if (nextPairCode || server.invite_expires_at) {
+          nextStatus = 'invite_ready';
+        }
+      } else if (server.outgoing_request) {
+        nextStatus = 'request_sent';
+        nextCoupleId = server.outgoing_request.couple_id;
+        nextPairCode = s.pairCode;
+      }
+
+      const justConnected = s.connectionStatus !== 'connected' && nextStatus === 'connected';
+      const gotNewIncoming =
+        nextStatus === 'approval_pending' &&
+        nextPending &&
+        s.pendingRequest?.id !== nextPending.id;
+
+      set({
+        coupleId: nextCoupleId,
+        conversationId: nextConvId,
+        pairCode: nextPairCode,
+        connectionStatus: nextStatus,
+        inviteExpiresAt: nextExpiresAt,
+        pendingRequest: nextPending,
+        profiles: nextProfiles,
+        world: nextWorld,
+        ...(justConnected ? { celebrationTrigger: s.celebrationTrigger + 1 } : {}),
+      });
+      sync({
+        coupleId: nextCoupleId,
+        conversationId: nextConvId,
+        pairCode: nextPairCode,
+        connectionStatus: nextStatus,
+        inviteExpiresAt: nextExpiresAt,
+        pendingRequest: nextPending,
+        profiles: nextProfiles,
+        world: nextWorld,
+      });
+
+      if (gotNewIncoming && nextPending) {
+        get().pushNotification(
+          'love_note',
+          'Partner connection request',
+          `${nextPending.fromName} wants to link spaces with you`,
+          '/us'
+        );
+        void triggerDeviceNotification(
+          'Partner connection request 💕',
+          `${nextPending.fromName} wants to link spaces with you`
+        );
+        playSoftChime('harp');
+        void triggerHeartbeatHaptic();
+      }
+
+      if (nextStatus === 'connected') {
+        void get().syncRemoteMessages();
+      }
+    },
+
     async generatePairingInvite() {
       const remote = await invokeCreatePairInvite();
       if (!remote.ok && !remote.unauthenticated) {
@@ -382,21 +540,28 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
       const code = remote.ok && remote.code ? remote.code : generatePairCode();
       const expiresAt = remote.expiresAt ?? createInviteExpiry();
-      const convId = remote.coupleId || `conv-${code.toLowerCase()}`;
+      const coupleId = remote.coupleId ?? get().coupleId;
+      const convId = remote.conversationId || remote.coupleId || `conv-${code.toLowerCase()}`;
+      const status: ConnectionStatus = remote.alreadyPaired ? 'connected' : 'invite_ready';
       set({
+        coupleId,
         pairCode: code,
         conversationId: convId,
-        connectionStatus: 'invite_ready',
+        connectionStatus: status,
         inviteExpiresAt: expiresAt,
         pendingRequest: null,
       });
       sync({
+        coupleId,
         pairCode: code,
         conversationId: convId,
-        connectionStatus: 'invite_ready',
+        connectionStatus: status,
         inviteExpiresAt: expiresAt,
         pendingRequest: null,
       });
+      if (remote.ok) {
+        void get().hydrateConnectionFromServer();
+      }
       return { code, expiresAt };
     },
 
@@ -409,20 +574,42 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (!remote.ok) {
         return { ok: false, error: remote.error ?? 'Could not reach invite code.' };
       }
-      const convId = remote.coupleId || `conv-${extracted.toLowerCase()}`;
+      const nextStatus: ConnectionStatus = remote.status === 'connected' ? 'connected' : 'request_sent';
+      const nextCoupleId = remote.coupleId ?? get().coupleId;
+      const nextConvId = remote.conversationId || (nextStatus === 'connected' ? remote.coupleId : undefined) || get().conversationId;
+
+      const role = get().currentUserRole ?? 'me';
+      const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
+      const nextProfiles = { ...get().profiles };
+      if (remote.hostName) {
+        nextProfiles[partnerRole] = {
+          ...nextProfiles[partnerRole],
+          display_name: remote.hostName,
+          avatar_path: remote.hostAvatar !== undefined ? remote.hostAvatar : nextProfiles[partnerRole].avatar_path,
+          avatar_emoji: remote.hostEmoji || nextProfiles[partnerRole].avatar_emoji,
+        };
+      }
+
       set({
+        coupleId: nextCoupleId,
         pairCode: extracted,
-        conversationId: convId,
-        connectionStatus: remote.coupleId ? 'connected' : 'request_sent',
+        conversationId: nextConvId,
+        connectionStatus: nextStatus,
         pendingRequest: null,
+        profiles: nextProfiles,
       });
       sync({
+        coupleId: nextCoupleId,
         pairCode: extracted,
-        conversationId: convId,
-        connectionStatus: remote.coupleId ? 'connected' : 'request_sent',
+        conversationId: nextConvId,
+        connectionStatus: nextStatus,
         pendingRequest: null,
+        profiles: nextProfiles,
       });
-      return { ok: true, code: extracted };
+      if (!remote.unauthenticated) {
+        void get().hydrateConnectionFromServer();
+      }
+      return { ok: true, code: extracted, status: nextStatus };
     },
 
     receiveConnectionRequest(req) {
@@ -442,19 +629,27 @@ export const useAppStore = create<AppStore>((set, get) => {
         `${req.fromName} wants to link spaces with you`,
         '/us'
       );
-      triggerDeviceNotification('Partner connection request 💕', `${req.fromName} wants to link spaces with you`);
+      void triggerDeviceNotification('Partner connection request 💕', `${req.fromName} wants to link spaces with you`);
       playSoftChime('harp');
-      triggerHeartbeatHaptic();
+      void triggerHeartbeatHaptic();
     },
 
-    approveConnectionRequest(partnerPatch) {
+    async approveConnectionRequest(partnerPatch) {
       const req = get().pendingRequest;
+      if (req?.id && UUID_RE.test(req.id)) {
+        const res = await invokeApprovePairRequest(req.id);
+        if (!res.ok) {
+          return { ok: false, error: res.error ?? 'Could not approve request.' };
+        }
+      }
+
       const role = get().currentUserRole ?? 'me';
       const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
       const nextPartner: Profile = {
         ...get().profiles[partnerRole],
         ...(req
           ? {
+              id: req.requesterId || get().profiles[partnerRole].id,
               display_name: req.fromName || get().profiles[partnerRole].display_name,
               avatar_path: req.fromAvatar !== undefined ? req.fromAvatar : get().profiles[partnerRole].avatar_path,
               avatar_emoji: req.fromEmoji || get().profiles[partnerRole].avatar_emoji,
@@ -478,52 +673,78 @@ export const useAppStore = create<AppStore>((set, get) => {
         pendingRequest: null,
       });
       playSoftChime('harp');
-      triggerHeartbeatHaptic();
+      void triggerHeartbeatHaptic();
+      void get().hydrateConnectionFromServer();
       void dispatchPartnerPush({
-        coupleId: get().conversationId,
+        coupleId: get().coupleId || get().conversationId,
         kind: 'pair_approved',
         title: 'Characters Linked 💕',
         body: `${get().profiles[role].display_name} approved your connection`,
         route: '/us',
       });
+      return { ok: true };
     },
 
-    declineConnectionRequest() {
+    async declineConnectionRequest() {
+      const req = get().pendingRequest;
+      if (req?.id && UUID_RE.test(req.id)) {
+        await invokeDeclinePairRequest(req.id);
+      }
       const nextStatus: ConnectionStatus = get().pairCode ? 'invite_ready' : 'unpaired';
       set({ connectionStatus: nextStatus, pendingRequest: null });
       sync({ connectionStatus: nextStatus, pendingRequest: null });
+      void get().hydrateConnectionFromServer();
     },
 
     disconnectCouple() {
       void invokeLeaveCouple();
+      const role = get().currentUserRole ?? 'me';
+      const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
+      const profiles = { ...get().profiles, [partnerRole]: DEMO_PROFILES[partnerRole] };
       set({
+        coupleId: null,
         pairCode: '',
         conversationId: CONVERSATION_ID,
         connectionStatus: 'unpaired',
         inviteExpiresAt: null,
         pendingRequest: null,
+        profiles,
       });
       sync({
+        coupleId: null,
         pairCode: '',
         conversationId: CONVERSATION_ID,
         connectionStatus: 'unpaired',
         inviteExpiresAt: null,
         pendingRequest: null,
+        profiles,
       });
     },
 
     receiveLiveMessage(msg) {
-      const exists = get().messages.some(
+      const role = get().currentUserRole ?? 'me';
+      const myId = get().profiles[role].id;
+      const partner = get().profiles[role === 'me' ? 'partner' : 'me'];
+      const current = get().messages;
+      const existingIdx = current.findIndex(
         (m) => m.id === msg.id || (m.client_id && msg.client_id && m.client_id === msg.client_id)
       );
-      if (exists) return;
-      const messages = [...get().messages, msg].sort(
+
+      if (existingIdx >= 0) {
+        const merged = current.map((m, i) => (i === existingIdx ? { ...m, ...msg, status: msg.status ?? m.status ?? 'sent' } : m));
+        set({ messages: merged });
+        sync({ messages: merged });
+        return;
+      }
+
+      const messages = [...current, { ...msg, status: msg.status ?? 'sent' }].sort(
         (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       );
       set({ messages });
       sync({ messages });
-      const role = get().currentUserRole ?? 'me';
-      const partner = get().profiles[role === 'me' ? 'partner' : 'me'];
+
+      if (msg.sender_id === myId) return;
+
       const preview =
         msg.kind === 'gif'
           ? 'Sent a GIF 🎞️'
@@ -539,9 +760,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           ? 'Sent a Voice Note 🎙️'
           : msg.body || 'Sent a sweet note';
 
-      // Trigger native phone notification on Android
-      triggerDeviceNotification(`${partner.display_name} 💖`, preview);
-      triggerHeartbeatHaptic();
+      void triggerDeviceNotification(`${partner.display_name} 💖`, preview);
+      void triggerHeartbeatHaptic();
       playSoftChime(msg.kind === 'whisper' ? 'whisper' : 'receive');
 
       get().pushNotification('message', partner.display_name, preview, '/chats');
@@ -549,7 +769,9 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     async syncRemoteMessages() {
       try {
-        const remote = await fetchConversationMessages(CONVERSATION_ID, 80);
+        const activeConvId = get().conversationId;
+        if (!UUID_RE.test(activeConvId)) return;
+        const remote = await fetchConversationMessages(activeConvId, 80);
         if (remote && remote.length > 0) {
           const local = get().messages;
           const mergedMap = new Map<string, Message>();
@@ -557,7 +779,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           remote.forEach((m) => {
             const key = m.client_id || m.id;
             const existing = mergedMap.get(key);
-            mergedMap.set(key, { ...existing, ...m });
+            mergedMap.set(key, { ...existing, ...m, status: 'sent' });
           });
           const merged = Array.from(mergedMap.values()).sort(
             (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
@@ -571,15 +793,22 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     updateProfile(role, patch) {
+      const nextProfile = { ...get().profiles[role], ...patch };
       const profiles = {
         ...get().profiles,
-        [role]: { ...get().profiles[role], ...patch },
+        [role]: nextProfile,
       };
       set({ profiles });
       sync({ profiles });
+
+      const activeRole = get().currentUserRole ?? 'me';
+      if (role === activeRole && UUID_RE.test(nextProfile.id)) {
+        void syncProfilePatchToServer(nextProfile.id, patch);
+      }
     },
 
     sendMessage({
+      client_id,
       kind,
       body = null,
       media = null,
@@ -598,11 +827,14 @@ export const useAppStore = create<AppStore>((set, get) => {
       const nowMs = Date.now();
       const now = new Date(nowMs).toISOString();
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const resolvedClientId =
+        client_id ||
+        (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${nowMs}`);
       const msg: Message = {
         id: `msg-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
         conversation_id: get().conversationId || (get().pairCode ? `conv-${get().pairCode.toLowerCase()}` : CONVERSATION_ID),
         sender_id: sender.id,
-        client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${nowMs}`,
+        client_id: resolvedClientId,
         kind,
         body,
         media,
@@ -647,13 +879,14 @@ export const useAppStore = create<AppStore>((set, get) => {
             ? 'Sent a voice note'
             : body || 'Sent a new note';
         void dispatchPartnerPush({
-          coupleId: msg.conversation_id,
+          coupleId: get().coupleId || msg.conversation_id,
           kind: kind === 'image' || kind === 'video' ? 'photo' : 'message',
           title: sender.display_name,
           body: pushPreview,
           route: '/chats',
         });
       }
+      return msg;
     },
 
     votePoll(messageId, optionId) {
@@ -706,19 +939,27 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     editMessage(id, body) {
+      const target = get().messages.find((m) => m.id === id);
       const messages = get().messages.map((m) =>
         m.id === id ? { ...m, body, edited_at: new Date().toISOString() } : m
       );
       set({ messages });
       sync({ messages });
+      if (target) {
+        void editRemoteMessage(UUID_RE.test(target.id) ? target.id : target.client_id, body);
+      }
     },
 
     deleteMessage(id) {
+      const target = get().messages.find((m) => m.id === id);
       const messages = get().messages.map((m) =>
         m.id === id ? { ...m, deleted_at: new Date().toISOString(), body: null, media: null } : m
       );
       set({ messages });
       sync({ messages });
+      if (target) {
+        void deleteRemoteMessage(UUID_RE.test(target.id) ? target.id : target.client_id);
+      }
     },
 
     async retryOutboxMessage(clientId) {
@@ -779,6 +1020,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (changed) {
         set({ messages });
         sync({ messages });
+        void markConversationReadRpc(get().conversationId);
       }
     },
 
@@ -860,6 +1102,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     startCall(kind) {
       const id = `call-${Date.now()}`;
       const role = get().currentUserRole ?? 'me';
+      const myId = get().profiles[role].id;
+      const roomKey = get().coupleId || get().pairCode;
       set({
         activeCall: {
           id,
@@ -873,15 +1117,16 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
       if (get().settings.soundEffects) playSoftChime('ring');
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(roomKey, {
           type: 'call:ring',
           callId: id,
           kind,
           fromRole: role,
+          fromUserId: myId,
         });
       });
       void dispatchPartnerPush({
-        coupleId: get().conversationId,
+        coupleId: get().coupleId || get().conversationId,
         kind: 'incoming_call',
         title: `Incoming ${kind === 'video' ? 'Video' : 'Voice'} Call`,
         body: `${get().profiles[role].display_name} is calling you`,
@@ -909,12 +1154,15 @@ export const useAppStore = create<AppStore>((set, get) => {
       const cur = get().activeCall;
       if (!cur) return;
       const role = get().currentUserRole ?? 'me';
+      const myId = get().profiles[role].id;
+      const roomKey = get().coupleId || get().pairCode;
       set({ activeCall: { ...cur, status: 'active', startedAt: Date.now() } });
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(roomKey, {
           type: 'call:accept',
           callId: cur.id,
           fromRole: role,
+          fromUserId: myId,
         });
       });
     },
@@ -923,18 +1171,21 @@ export const useAppStore = create<AppStore>((set, get) => {
       const cur = get().activeCall;
       if (!cur) return;
       const role = get().currentUserRole ?? 'me';
+      const myId = get().profiles[role].id;
+      const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
+      const roomKey = get().coupleId || get().pairCode;
+      const convId = get().conversationId;
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(roomKey, {
           type: 'call:decline',
           callId: cur.id,
           fromRole: role,
+          fromUserId: myId,
         });
       });
-      const myId = get().profiles[role].id;
-      const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
       const entry: Call = {
         id: cur.id,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: convId,
         caller_id: cur.direction === 'outgoing' ? myId : partnerId,
         callee_id: cur.direction === 'outgoing' ? partnerId : myId,
         kind: cur.kind,
@@ -956,19 +1207,22 @@ export const useAppStore = create<AppStore>((set, get) => {
       const cur = get().activeCall;
       if (!cur) return;
       const role = get().currentUserRole ?? 'me';
+      const myId = get().profiles[role].id;
+      const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
+      const roomKey = get().coupleId || get().pairCode;
+      const convId = get().conversationId;
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(roomKey, {
           type: 'call:end',
           callId: cur.id,
           fromRole: role,
+          fromUserId: myId,
         });
       });
-      const myId = get().profiles[role].id;
-      const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
       const duration = cur.startedAt ? Math.max(1, Math.round((Date.now() - cur.startedAt) / 1000)) : 0;
       const entry: Call = {
         id: cur.id,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: convId,
         caller_id: cur.direction === 'outgoing' ? myId : partnerId,
         callee_id: cur.direction === 'outgoing' ? partnerId : myId,
         kind: cur.kind,
@@ -1065,6 +1319,9 @@ export const useAppStore = create<AppStore>((set, get) => {
       const world = { ...get().world, ...patch };
       set({ world });
       sync({ world });
+      if (patch.anniversaryDate) {
+        void syncCoupleStartedOnToServer(get().coupleId, patch.anniversaryDate);
+      }
     },
 
     addMemory(item) {
@@ -1126,6 +1383,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       set({
         currentUserRole: 'me',
         onboarded: true,
+        coupleId: null,
         pairCode: '',
         conversationId: CONVERSATION_ID,
         connectionStatus: 'unpaired',

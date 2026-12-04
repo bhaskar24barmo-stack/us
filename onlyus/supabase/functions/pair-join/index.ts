@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     return Response.json({ error: 'Unauthorized' }, { status: 401, headers: CORS_HEADERS });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { code?: string };
+  const body = (await req.json().catch(() => ({}))) as { code?: string; mode?: 'request' | 'direct' };
   const raw = (body.code ?? '').trim().toUpperCase().replace(/^ONLYUS-/, '');
   if (!/^[A-Z0-9]{6}$/.test(raw)) {
     return Response.json({ error: 'Invalid pairing code format' }, { status: 400, headers: CORS_HEADERS });
@@ -32,10 +32,10 @@ Deno.serve(async (req) => {
   const normalized = `ONLYUS-${raw}`;
 
   const url = Deno.env.get('SUPABASE_URL') ?? '';
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const pepper = Deno.env.get('PAIR_INVITE_PEPPER') ?? 'onlyus-default-pepper';
 
-  const userClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
+  const userClient = createClient(url, anonKey, {
     global: { headers: { Authorization: authHeader } },
   });
 
@@ -47,96 +47,54 @@ Deno.serve(async (req) => {
 
   const codeHash = await sha256Hex(`${normalized}:${pepper}`);
 
-  if (serviceKey) {
-    const admin = createClient(url, serviceKey);
-    const windowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    const { count: recentAttempts } = await admin
-      .from('pair_attempts')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gt('at', windowIso);
-
-    if ((recentAttempts ?? 0) >= 5) {
+  if (body.mode === 'direct') {
+    const { data: coupleId, error: rpcErr } = await userClient.rpc('join_couple', { p_hash: codeHash });
+    if (rpcErr) {
+      return Response.json({ error: rpcErr.message }, { status: 409, headers: CORS_HEADERS });
+    }
+    if (!coupleId) {
       return Response.json(
-        { error: 'Too many invalid attempts — wait 15 minutes before trying again.' },
-        { status: 429, headers: CORS_HEADERS }
+        { error: 'Invite code not found or expired — ask your partner to generate a new code.' },
+        { status: 404, headers: CORS_HEADERS }
       );
     }
-
-    const { data: invite } = await admin
-      .from('pair_invites')
-      .select('id, couple_id, created_by, expires_at, used_at')
-      .eq('code_hash', codeHash)
-      .is('used_at', null)
-      .gt('expires_at', new Date().toISOString())
-      .limit(1)
-      .maybeSingle();
-
-    if (invite) {
-      if (invite.created_by === user.id) {
-        return Response.json(
-          { error: 'Cannot use your own invite code — share it with your partner.' },
-          { status: 409, headers: CORS_HEADERS }
-        );
-      }
-
-      const { count: targetCount } = await admin
-        .from('couple_members')
-        .select('user_id', { count: 'exact', head: true })
-        .eq('couple_id', invite.couple_id);
-
-      if ((targetCount ?? 0) >= 2) {
-        return Response.json(
-          { error: 'This couple room already has 2 members.' },
-          { status: 409, headers: CORS_HEADERS }
-        );
-      }
-
-      const { data: existingMembership } = await admin
-        .from('couple_members')
-        .select('couple_id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (existingMembership?.couple_id) {
-        if (existingMembership.couple_id === invite.couple_id) {
-          return Response.json({ couple_id: invite.couple_id, joined: true }, { headers: CORS_HEADERS });
-        }
-
-        const { count: existingCount } = await admin
-          .from('couple_members')
-          .select('user_id', { count: 'exact', head: true })
-          .eq('couple_id', existingMembership.couple_id);
-
-        if ((existingCount ?? 0) >= 2) {
-          return Response.json(
-            { error: 'Already linked with a partner — unlink first before joining a new invite.' },
-            { status: 409, headers: CORS_HEADERS }
-          );
-        }
-
-        // Clean up caller's unlinked solo room created when viewing Invite tab
-        await admin
-          .from('couple_members')
-          .delete()
-          .eq('couple_id', existingMembership.couple_id)
-          .eq('user_id', user.id);
-        await admin.from('couples').delete().eq('id', existingMembership.couple_id);
-      }
-    }
+    return Response.json({ couple_id: coupleId, joined: true, status: 'connected' }, { headers: CORS_HEADERS });
   }
 
-  const { data: coupleId, error: rpcErr } = await userClient.rpc('join_couple', { p_hash: codeHash });
-
-  if (rpcErr) {
-    return Response.json({ error: rpcErr.message }, { status: 409, headers: CORS_HEADERS });
+  const { data: reqRes, error: reqErr } = await userClient.rpc('request_pair_join', { p_hash: codeHash });
+  if (reqErr) {
+    return Response.json({ error: reqErr.message }, { status: 409, headers: CORS_HEADERS });
   }
-  if (!coupleId) {
+
+  if (!reqRes?.ok) {
+    const code = String(reqRes?.code ?? '');
+    const status =
+      code === 'RATE_LIMITED'
+        ? 429
+        : code === 'NOT_FOUND'
+        ? 404
+        : code === 'UNAUTHORIZED'
+        ? 401
+        : 409;
     return Response.json(
-      { error: 'Invite code not found or expired — ask your partner to generate a new code.' },
-      { status: 404, headers: CORS_HEADERS }
+      { error: reqRes?.error ?? 'Could not verify invite code.' },
+      { status, headers: CORS_HEADERS }
     );
   }
 
-  return Response.json({ couple_id: coupleId, joined: true }, { headers: CORS_HEADERS });
+  return Response.json(
+    {
+      ok: true,
+      joined: reqRes.status === 'connected',
+      status: reqRes.status,
+      request_id: reqRes.request_id,
+      couple_id: reqRes.couple_id,
+      conversation_id: reqRes.conversation_id,
+      host_name: reqRes.host_name,
+      host_avatar: reqRes.host_avatar,
+      host_emoji: reqRes.host_emoji,
+      code: normalized,
+    },
+    { headers: CORS_HEADERS }
+  );
 });

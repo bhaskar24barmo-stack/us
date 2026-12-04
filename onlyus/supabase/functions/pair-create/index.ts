@@ -33,10 +33,10 @@ Deno.serve(async (req) => {
   }
 
   const url = Deno.env.get('SUPABASE_URL') ?? '';
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const pepper = Deno.env.get('PAIR_INVITE_PEPPER') ?? 'onlyus-default-pepper';
 
-  const userClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
+  const userClient = createClient(url, anonKey, {
     global: { headers: { Authorization: authHeader } },
   });
 
@@ -46,43 +46,67 @@ Deno.serve(async (req) => {
     return Response.json({ error: 'Unauthorized' }, { status: 401, headers: CORS_HEADERS });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { action?: string };
-  if (body.action === 'leave' && serviceKey) {
-    const admin = createClient(url, serviceKey);
-    const { data: membership } = await admin
-      .from('couple_members')
-      .select('couple_id')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    if (membership?.couple_id) {
-      await admin
-        .from('couple_members')
-        .delete()
-        .eq('couple_id', membership.couple_id)
-        .eq('user_id', user.id);
-      const { count } = await admin
-        .from('couple_members')
-        .select('user_id', { count: 'exact', head: true })
-        .eq('couple_id', membership.couple_id);
-      if ((count ?? 0) === 0) {
-        await admin.from('couples').delete().eq('id', membership.couple_id);
-      }
+  const body = (await req.json().catch(() => ({}))) as {
+    action?: 'create' | 'leave' | 'approve' | 'decline';
+    request_id?: string;
+  };
+
+  if (body.action === 'leave') {
+    const { error } = await userClient.rpc('leave_couple');
+    if (error) {
+      return Response.json({ error: error.message }, { status: 500, headers: CORS_HEADERS });
     }
     return Response.json({ left: true }, { headers: CORS_HEADERS });
+  }
+
+  if (body.action === 'approve' && body.request_id) {
+    const { data, error } = await userClient.rpc('approve_pair_request', {
+      p_request_id: body.request_id,
+    });
+    if (error) {
+      return Response.json({ error: error.message }, { status: 400, headers: CORS_HEADERS });
+    }
+    if (!data?.ok) {
+      return Response.json({ error: data?.error ?? 'Could not approve request' }, { status: 409, headers: CORS_HEADERS });
+    }
+    return Response.json(data, { headers: CORS_HEADERS });
+  }
+
+  if (body.action === 'decline' && body.request_id) {
+    const { data, error } = await userClient.rpc('decline_pair_request', {
+      p_request_id: body.request_id,
+    });
+    if (error) {
+      return Response.json({ error: error.message }, { status: 400, headers: CORS_HEADERS });
+    }
+    return Response.json(data ?? { ok: true }, { headers: CORS_HEADERS });
   }
 
   const rawCode = generateSixCharCode();
   const code = `ONLYUS-${rawCode}`;
   const codeHash = await sha256Hex(`${code}:${pepper}`);
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-  const { data: coupleId, error: rpcErr } = await userClient.rpc('create_couple', { p_hash: codeHash });
-  if (rpcErr || !coupleId) {
+  const { data, error: rpcErr } = await userClient.rpc('create_couple_invite', {
+    p_hash: codeHash,
+    p_pair_code: code,
+  });
+
+  if (rpcErr || !data?.couple_id) {
     return Response.json(
-      { error: rpcErr?.message ?? 'Failed to create couple' },
+      { error: rpcErr?.message ?? 'Failed to create couple invite' },
       { status: 500, headers: CORS_HEADERS }
     );
   }
 
-  return Response.json({ couple_id: coupleId, code, expires_at: expiresAt }, { headers: CORS_HEADERS });
+  return Response.json(
+    {
+      couple_id: data.couple_id,
+      conversation_id: data.conversation_id,
+      code: data.pair_code || code,
+      expires_at: data.expires_at,
+      status: data.status ?? 'invite_ready',
+      already_paired: Boolean(data.already_paired),
+    },
+    { headers: CORS_HEADERS }
+  );
 });

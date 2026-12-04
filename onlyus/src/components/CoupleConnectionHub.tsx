@@ -1,9 +1,10 @@
-import { Camera, CheckCircle2, QrCode, ShieldAlert, Sparkles, Upload, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, QrCode, ShieldAlert, Sparkles, Upload, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import CoupleBridgeCard from '@/components/CoupleBridgeCard';
 import QrCodeCard from '@/components/QrCodeCard';
 import { Button } from '@/design-system/Button';
-import { checkServerCoupleMembership, subscribePairHandshake } from '@/services/pairingFlow';
+import { useAuth } from '@/features/auth/authStore';
+import { subscribePairHandshake } from '@/services/pairingFlow';
 import { useAppStore } from '@/stores/useAppStore';
 
 interface BarcodeDetectorLike {
@@ -18,6 +19,7 @@ interface CoupleConnectionHubProps {
 }
 
 export default function CoupleConnectionHub({ onConnected, compact = false }: CoupleConnectionHubProps) {
+  const { session } = useAuth();
   const {
     currentUserRole,
     profiles,
@@ -25,6 +27,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
     connectionStatus,
     inviteExpiresAt,
     pendingRequest,
+    hydrateConnectionFromServer,
     generatePairingInvite,
     sendConnectionRequest,
     receiveConnectionRequest,
@@ -42,6 +45,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
   const [joinInput, setJoinInput] = useState('');
   const [generating, setGenerating] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -53,22 +57,10 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
 
   const handshakeRef = useRef<ReturnType<typeof subscribePairHandshake> | null>(null);
 
-  // If signed in to Supabase with a stale local-only "connected" state that isn't in DB couple_members, reset cleanly
+  // Sync authoritative connection state from Supabase on mount
   useEffect(() => {
-    let active = true;
-    void checkServerCoupleMembership().then((res) => {
-      if (!active || !res.authenticated) return;
-      if (res.coupleId === null && connectionStatus === 'connected') {
-        disconnectCouple();
-        setStatusNotice('Session synced — generate or enter a partner code to link your accounts.');
-      }
-    });
-    return () => {
-      active = false;
-    };
-    // Only check once when opening the connection hub
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void hydrateConnectionFromServer();
+  }, [hydrateConnectionFromServer]);
 
   // Auto-generate invite on first open if user selects Invite tab while unpaired
   useEffect(() => {
@@ -84,22 +76,30 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
     }
   }, [mode, pairCode, connectionStatus, generatePairingInvite]);
 
-  // Subscribe to live Realtime handshake channel whenever pairCode is active
+  // Subscribe to fast broadcast handshake accelerator whenever pairCode is active
   useEffect(() => {
     if (!pairCode) return;
     const sub = subscribePairHandshake(pairCode, me.id, (event) => {
       if (event.type === 'pair:request') {
-        receiveConnectionRequest(event.request);
+        if (!session) {
+          receiveConnectionRequest(event.request);
+        } else {
+          void hydrateConnectionFromServer();
+        }
       } else if (event.type === 'pair:approved') {
-        approveConnectionRequest({
-          display_name: event.approverName,
-          avatar_path: event.approverAvatar ?? null,
-          avatar_emoji: event.approverEmoji,
-        });
+        if (!session) {
+          void approveConnectionRequest({
+            display_name: event.approverName,
+            avatar_path: event.approverAvatar ?? null,
+            avatar_emoji: event.approverEmoji,
+          });
+        } else {
+          void hydrateConnectionFromServer();
+        }
         setStatusNotice(`Connected with ${event.approverName}`);
         onConnected?.();
       } else if (event.type === 'pair:declined') {
-        declineConnectionRequest();
+        void declineConnectionRequest();
         setStatusError('Your partner declined the connection request.');
       }
     });
@@ -111,11 +111,23 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
   }, [
     pairCode,
     me.id,
+    session,
+    hydrateConnectionFromServer,
     receiveConnectionRequest,
     approveConnectionRequest,
     declineConnectionRequest,
     onConnected,
   ]);
+
+  // Notify parent when DB realtime transitions connectionStatus to connected while modal is open
+  const prevStatusRef = useRef(connectionStatus);
+  useEffect(() => {
+    if (prevStatusRef.current !== 'connected' && connectionStatus === 'connected') {
+      setStatusNotice(`Connected with ${partner.display_name}`);
+      onConnected?.();
+    }
+    prevStatusRef.current = connectionStatus;
+  }, [connectionStatus, partner.display_name, onConnected]);
 
   // Stop camera stream on unmount or scanner close
   useEffect(() => {
@@ -209,23 +221,28 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         setStatusError(res.error ?? 'Could not connect using that code.');
         return;
       }
+
+      if (res.status === 'connected') {
+        setStatusNotice('Characters connected cleanly.');
+        onConnected?.();
+        return;
+      }
+
       const req = {
         id: `req-${Date.now()}`,
         code: res.code,
+        requesterId: me.id,
         fromName: me.display_name,
         fromAvatar: me.avatar_path,
         fromEmoji: me.avatar_emoji,
         fromBio: me.bio,
         requestedAt: new Date().toISOString(),
       };
-      // Broadcast approval request over Realtime to partner's device
+      // Broadcast approval request over Realtime to partner's device as fast accelerator
       const live = subscribePairHandshake(res.code, me.id, () => {});
       await live.sendSignal({ type: 'pair:request', request: req });
       setTimeout(() => live.unsubscribe(), 1200);
       setStatusNotice(`Connection request sent to ${res.code}. Waiting for partner approval.`);
-      if (useAppStore.getState().connectionStatus === 'connected') {
-        onConnected?.();
-      }
     } finally {
       setJoining(false);
     }
@@ -257,25 +274,36 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
     }
   }
 
-  function handleApprove() {
-    const code = pendingRequest?.code || pairCode;
-    approveConnectionRequest();
-    if (handshakeRef.current && code) {
-      void handshakeRef.current.sendSignal({
-        type: 'pair:approved',
-        code,
-        approverName: me.display_name,
-        approverAvatar: me.avatar_path,
-        approverEmoji: me.avatar_emoji,
-      });
+  async function handleApprove() {
+    if (approving) return;
+    setStatusError(null);
+    setApproving(true);
+    try {
+      const code = pendingRequest?.code || pairCode;
+      const res = await approveConnectionRequest();
+      if (!res.ok) {
+        setStatusError(res.error ?? 'Could not approve connection request.');
+        return;
+      }
+      if (handshakeRef.current && code) {
+        void handshakeRef.current.sendSignal({
+          type: 'pair:approved',
+          code,
+          approverName: me.display_name,
+          approverAvatar: me.avatar_path,
+          approverEmoji: me.avatar_emoji,
+        });
+      }
+      setStatusNotice('Characters connected cleanly.');
+      onConnected?.();
+    } finally {
+      setApproving(false);
     }
-    setStatusNotice('Characters connected cleanly.');
-    onConnected?.();
   }
 
-  function handleDecline() {
+  async function handleDecline() {
     const code = pendingRequest?.code || pairCode;
-    declineConnectionRequest();
+    await declineConnectionRequest();
     if (handshakeRef.current && code) {
       void handshakeRef.current.sendSignal({ type: 'pair:declined', code });
     }
@@ -304,38 +332,40 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         connectionStatus={connectionStatus}
         pairCode={pairCode}
         pendingRequest={pendingRequest}
-        onApproveRequest={handleApprove}
-        onDeclineRequest={handleDecline}
+        onApproveRequest={() => void handleApprove()}
+        onDeclineRequest={() => void handleDecline()}
       />
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-[16px] surface-sunken border border-[var(--border-subtle)]">
-        <button
-          type="button"
-          onClick={() => {
-            setMode('invite');
-            setScannerOpen(false);
-          }}
-          className={`min-h-[44px] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-            mode === 'invite'
-              ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-primary)]/45 shadow-sm'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <QrCode className="h-4 w-4" /> Create QR &amp; Code
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('join')}
-          className={`min-h-[44px] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-            mode === 'join'
-              ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-primary)]/45 shadow-sm'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Camera className="h-4 w-4" /> Scan / Enter Code
-        </button>
-      </div>
+      {connectionStatus !== 'connected' && (
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-[16px] surface-sunken border border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('invite');
+              setScannerOpen(false);
+            }}
+            className={`min-h-[44px] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+              mode === 'invite'
+                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-primary)]/45 shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <QrCode className="h-4 w-4" /> Create QR &amp; Code
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('join')}
+            className={`min-h-[44px] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+              mode === 'join'
+                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-primary)]/45 shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Camera className="h-4 w-4" /> Scan / Enter Code
+          </button>
+        </div>
+      )}
 
       {statusError && (
         <div
@@ -357,7 +387,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         </div>
       )}
 
-      {mode === 'invite' && pairCode && (
+      {connectionStatus !== 'connected' && mode === 'invite' && pairCode && (
         <div className="space-y-3">
           <QrCodeCard
             pairCode={pairCode}
@@ -366,7 +396,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
             regenerating={generating}
           />
 
-          {!compact && connectionStatus !== 'connected' && connectionStatus !== 'approval_pending' && (
+          {!compact && !session && connectionStatus !== 'approval_pending' && (
             <div className="rounded-2xl surface-card border border-[var(--border-subtle)] p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -374,7 +404,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
                   <span>Testing Approval Flow?</span>
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                  Preview how your partner’s approval request appears before linking.
+                  Preview how your partner’s approval request appears in local mode.
                 </p>
               </div>
               <Button
@@ -391,7 +421,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         </div>
       )}
 
-      {mode === 'join' && (
+      {connectionStatus !== 'connected' && mode === 'join' && (
         <div className="pro-frame-card rounded-[24px] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap gap-2">
             <Button
@@ -456,18 +486,40 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
           </form>
 
           {connectionStatus === 'request_sent' && (
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                approveConnectionRequest();
-                onConnected?.();
-              }}
-              className="w-full"
-            >
-              Confirm Mutual Connection Now
-            </Button>
+            <div className="rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-primary)]/35 p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                <Clock className="h-4 w-4 text-[var(--accent-primary)] animate-pulse shrink-0" />
+                <span>Waiting for {partner.display_name || 'your partner'} to approve…</span>
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                Your devices will link automatically the moment they tap Approve &amp; Connect.
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={disconnectCouple}
+                  className="flex-1"
+                >
+                  Cancel Request
+                </Button>
+                {!session && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      void approveConnectionRequest();
+                      onConnected?.();
+                    }}
+                    className="flex-1"
+                  >
+                    Confirm Local Link
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       )}
