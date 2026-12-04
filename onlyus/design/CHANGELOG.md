@@ -1,6 +1,6 @@
 # ONLYUS Design System Changelog
 
-## App v1.0.0
+## App v1.1.0
 - Responsive laptop/desktop split layouts across onboarding (`/welcome`, `/login`, `/setup`, `/pair`, `/permissions`), Home, Us Hub, Calls, Profile, and More.
 - Partner pairing Edge Functions (`pair-create`, `pair-join`, `livekit-token`, `delete-account`) upgraded with full CORS preflight support, solo-room cleanup, and database unlink sync.
 - Instant PWA service worker activation (`skipWaiting` + `clientsClaim`) and Cream theme contrast hardening for solid accent controls.
