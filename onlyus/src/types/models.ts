@@ -171,7 +171,7 @@ export interface StickerItem {
   label: string;
   emoji: string;
   gradient: string;
-  animation: 'bounce' | 'pulse' | 'float' | 'spin' | 'wiggle';
+  animation: 'spring' | 'pulse' | 'float' | 'spin' | 'wiggle';
 }
 
 export interface MemoryItem {

@@ -7,8 +7,8 @@ export const APP_VERSION = '1.0.0';
 export const DESIGN_VERSION = '2.0.0';
 
 export const DEFAULT_ACCENT_COLOR = '#e11d48';
-export const ACCENT_PALETTE = ['#e11d48', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#fb7185'] as const;
-export const DRAW_PALETTE = ['#e11d48', '#8b5cf6', '#ffffff', '#fbbf24', '#34d399'] as const;
+export const ACCENT_PALETTE = ['#e11d48', '#d9a45b', '#0284c7', '#10b981', '#d97706', '#fb7185'] as const;
+export const DRAW_PALETTE = ['#e11d48', '#d9a45b', '#ffffff', '#0ea5e9', '#10b981'] as const;
 
 export const FRAME_STYLES = [
   {
@@ -48,9 +48,9 @@ export const TOKENS = {
 
   // Radii Specs (Design System v2.0.0)
   radius: {
-    card: 'rounded-[20px]',
+    card: 'rounded-[16px]',
     nested: 'rounded-[12px]',
-    sheet: 'rounded-t-[28px]',
+    sheet: 'rounded-t-[24px]',
     pill: 'rounded-full',
     input: 'rounded-[12px]',
     button: 'rounded-[12px]',
@@ -101,11 +101,11 @@ export const THEME_META: Record<
   Exclude<ThemeMode, 'auto'>,
   { label: string; bgHex: string; swatch: string; isLight?: boolean }
 > = {
-  dark: { label: 'Midnight', bgHex: '#0b0614', swatch: 'linear-gradient(135deg, #1e1035, #e11d48)' },
-  cream: { label: 'Warm Cream', bgHex: '#faf6f0', swatch: 'linear-gradient(135deg, #faf6f0, #f43f5e)', isLight: true },
-  rose: { label: 'Rose Velvet', bgHex: '#150710', swatch: 'linear-gradient(135deg, #3b0a26, #fb7185)' },
-  ocean: { label: 'Oceanic', bgHex: '#06111d', swatch: 'linear-gradient(135deg, #0c2642, #38bdf8)' },
-  emerald: { label: 'Emerald', bgHex: '#05140e', swatch: 'linear-gradient(135deg, #093022, #34d399)' },
+  dark: { label: 'Midnight', bgHex: '#0b0614', swatch: 'linear-gradient(135deg, #1d162c, #e11d48)' },
+  cream: { label: 'Warm Cream', bgHex: '#faf6f0', swatch: 'linear-gradient(135deg, #faf6f0, #be123c)', isLight: true },
+  rose: { label: 'Rose Velvet', bgHex: '#160910', swatch: 'linear-gradient(135deg, #3b0a26, #fb7185)' },
+  ocean: { label: 'Oceanic', bgHex: '#07111d', swatch: 'linear-gradient(135deg, #0c2642, #0ea5e9)' },
+  emerald: { label: 'Emerald', bgHex: '#06130d', swatch: 'linear-gradient(135deg, #093022, #10b981)' },
 };
 
 export function resolveThemeMode(mode?: string): ResolvedTheme {

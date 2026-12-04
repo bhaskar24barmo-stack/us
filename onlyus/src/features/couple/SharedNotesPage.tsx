@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   Pin,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   StickyNote,
 } from 'lucide-react';
@@ -13,6 +11,7 @@ import { ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { Sheet } from '@/design-system/Sheet';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -55,11 +54,11 @@ const INITIAL_NOTES: SharedNote[] = [
 ];
 
 const COLOR_MAP = {
-  rose: 'from-rose-500/15 to-pink-500/10 border-rose-500/25 text-rose-200',
-  purple: 'from-purple-500/15 to-indigo-500/10 border-purple-500/25 text-purple-200',
-  amber: 'from-amber-500/15 to-yellow-500/10 border-amber-500/25 text-amber-200',
-  emerald: 'from-emerald-500/15 to-teal-500/10 border-emerald-500/25 text-emerald-200',
-  sky: 'from-sky-500/15 to-blue-500/10 border-sky-500/25 text-sky-200',
+  rose: 'border-rose-500/35 bg-rose-500/10 text-[var(--text-primary)]',
+  purple: 'border-slate-500/35 bg-slate-500/10 text-[var(--text-primary)]',
+  amber: 'border-amber-500/35 bg-amber-500/10 text-[var(--text-primary)]',
+  emerald: 'border-emerald-500/35 bg-emerald-500/10 text-[var(--text-primary)]',
+  sky: 'border-sky-500/35 bg-sky-500/10 text-[var(--text-primary)]',
 };
 
 export default function SharedNotesPage() {
@@ -167,197 +166,189 @@ export default function SharedNotesPage() {
     });
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">Shared Notes</span>}
+        subtitle={`Ideas & lists with ${partnerName}`}
+        onBack={() => navigate('/us')}
+        right={
           <Button
-            variant="ghost"
+            variant="primary"
             size="sm"
-            onClick={() => navigate('/us')}
-            className="!p-2 -ml-2 rounded-full min-h-[44px] min-w-[44px] flex items-center justify-center text-white/80"
+            onClick={() => handleOpenAdd()}
+            className="px-3.5 text-xs"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <Plus className="h-4 w-4" /> New Note
           </Button>
-          <div>
-            <h1 className="text-xl font-bold font-serif-love text-white flex items-center gap-2">
-              Shared Notes <Sparkles className="h-4 w-4 text-rose-glow" />
-            </h1>
-            <p className="text-xs text-white/60">Ideas & love lists with {partnerName}</p>
-          </div>
+        }
+      />
+
+      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-4 space-y-4">
+        <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
+
+        {/* Search Input */}
+        <div className="flex items-center gap-2 rounded-[12px] surface-card px-3.5 min-h-[44px]">
+          <Search className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+          <input
+            type="text"
+            placeholder="Search notes and lists..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none border-0"
+          />
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => handleOpenAdd()}
-          className="min-h-[44px] px-3.5 flex items-center gap-1.5"
-        >
-          <Plus className="h-4 w-4" /> New Note
-        </Button>
-      </div>
-
-      <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
-
-      {/* Search Input */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40" />
-        <input
-          type="text"
-          placeholder="Search notes and lists..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full h-11 pl-10 pr-4 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/40 text-xs focus:outline-none focus:border-rose-glow/50"
-        />
-      </div>
-
-      {/* Notes Grid */}
-      {filteredNotes.length === 0 ? (
-        <Card variant="glass" className="py-12">
+        {/* Notes Grid */}
+        {filteredNotes.length === 0 ? (
           <EmptyState
-            icon="📝"
+            icon={<StickyNote className="h-5 w-5" />}
             title="No notes found"
             description="Start a shared grocery list, travel itinerary, or secret love note."
             actionLabel="Create First Note"
             onAction={() => handleOpenAdd()}
           />
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {filteredNotes.map((note) => (
-            <Card
-              key={note.id}
-              interactive
-              onClick={() => handleOpenAdd(note)}
-              className={`p-4 bg-gradient-to-br border cursor-pointer flex flex-col justify-between space-y-3 ${
-                COLOR_MAP[note.color]
-              }`}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-sm text-white line-clamp-1">{note.title}</h3>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={(e) => togglePin(note.id, e)}
-                      className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg transition-colors ${
-                        note.isPinned
-                          ? 'text-rose-glow'
-                          : 'text-white/30 hover:text-white/70'
-                      }`}
-                    >
-                      <Pin className={`h-4 w-4 ${note.isPinned ? 'fill-current' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => deleteNote(note.id, e)}
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-white/30 hover:text-rose-400 transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredNotes.map((note) => (
+              <Card
+                key={note.id}
+                interactive
+                onClick={() => handleOpenAdd(note)}
+                className={`p-4 border cursor-pointer flex flex-col justify-between space-y-3 ${
+                  COLOR_MAP[note.color]
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-semibold text-sm text-[var(--text-primary)] line-clamp-1">
+                      {note.title}
+                    </h3>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => togglePin(note.id, e)}
+                        aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
+                        className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] transition-colors ${
+                          note.isPinned
+                            ? 'text-[var(--accent-primary)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Pin className={`h-4 w-4 ${note.isPinned ? 'fill-current' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => deleteNote(note.id, e)}
+                        aria-label="Delete note"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:text-[var(--text-danger)] transition-colors"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <p className="text-xs text-white/80 whitespace-pre-wrap line-clamp-4 leading-relaxed mt-1">
+                <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap line-clamp-4 leading-relaxed mt-1">
                   {note.content}
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-white/10 text-[10px] text-white/50">
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                 <span>
                   {new Date(note.updated_at).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',
                   })}
                 </span>
-                {note.isPinned && <span className="font-semibold text-rose-soft">Pinned</span>}
+                {note.isPinned && <span className="font-semibold text-[var(--accent-primary)]">Pinned</span>}
               </div>
             </Card>
           ))}
         </div>
       )}
 
-      {/* Add / Edit Sheet */}
-      <Sheet
-        open={isAddOpen}
-        onClose={() => setIsAddOpen(false)}
-        title={editingNote ? 'Edit Note' : 'New Shared Note'}
-      >
-        <div className="space-y-4 pt-2">
-          <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Title</label>
-            <input
-              type="text"
-              placeholder="Note title..."
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Color Style</label>
-            <div className="flex items-center gap-2">
-              {(['rose', 'purple', 'amber', 'emerald', 'sky'] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className={`h-9 w-9 rounded-full border-2 transition-transform ${
-                    color === c ? 'scale-110 border-white' : 'border-transparent opacity-60'
-                  } ${
-                    c === 'rose'
-                      ? 'bg-rose-500'
-                      : c === 'purple'
-                      ? 'bg-purple-500'
-                      : c === 'amber'
-                      ? 'bg-amber-500'
-                      : c === 'emerald'
-                      ? 'bg-emerald-500'
-                      : 'bg-sky-500'
-                  }`}
-                />
-              ))}
+        {/* Add / Edit Sheet */}
+        <Sheet
+          open={isAddOpen}
+          onClose={() => setIsAddOpen(false)}
+          title={editingNote ? 'Edit Note' : 'New Shared Note'}
+        >
+          <div className="space-y-4 pt-2 text-left">
+            <div>
+              <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1.5">Title</label>
+              <input
+                type="text"
+                placeholder="Note title..."
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-[12px] bg-[var(--surface-sunken)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)]"
+              />
             </div>
-          </div>
 
-          <div>
-            <label className="text-xs font-semibold text-white/70 block mb-1">Content</label>
-            <textarea
-              placeholder="Write your love list, groceries, or thoughts..."
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={6}
-              className="w-full p-3.5 rounded-xl bg-white/5 border border-white/15 text-white placeholder-white/30 text-sm focus:outline-none focus:border-rose-glow resize-none leading-relaxed"
-            />
-          </div>
+            <div>
+              <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1.5">Color Style</label>
+              <div className="flex items-center gap-2">
+                {(['rose', 'purple', 'amber', 'emerald', 'sky'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    aria-label={`Color ${c}`}
+                    className={`h-9 w-9 rounded-full border-2 transition-transform ${
+                      color === c ? 'scale-110 border-[var(--text-primary)]' : 'border-transparent opacity-70'
+                    } ${
+                      c === 'rose'
+                        ? 'bg-rose-500'
+                        : c === 'purple'
+                        ? 'bg-slate-600'
+                        : c === 'amber'
+                        ? 'bg-amber-500'
+                        : c === 'emerald'
+                        ? 'bg-emerald-500'
+                        : 'bg-sky-500'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
 
-          <div className="flex items-center justify-between py-1">
-            <span className="text-xs font-medium text-white/80">Pin to top of list</span>
-            <button
-              type="button"
-              onClick={() => setIsPinned(!isPinned)}
-              className={`min-h-[44px] px-3 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-                isPinned
-                  ? 'border-rose-glow bg-rose-glow/20 text-rose-200'
-                  : 'border-white/10 bg-white/5 text-white/60'
-              }`}
+            <div>
+              <label className="text-xs font-semibold text-[var(--text-secondary)] block mb-1.5">Content</label>
+              <textarea
+                placeholder="Write your love list, groceries, or thoughts..."
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={6}
+                className="w-full p-3.5 rounded-[12px] bg-[var(--surface-sunken)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:border-[var(--accent-primary)] resize-none leading-relaxed"
+              />
+            </div>
+
+            <div className="flex items-center justify-between py-1">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">Pin to top of list</span>
+              <button
+                type="button"
+                onClick={() => setIsPinned(!isPinned)}
+                className={`min-h-[44px] px-3.5 rounded-[12px] border flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                  isPinned
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] surface-sunken text-[var(--text-muted)]'
+                }`}
+              >
+                <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current text-[var(--accent-primary)]' : ''}`} />
+                {isPinned ? 'Pinned' : 'Not Pinned'}
+              </button>
+            </div>
+
+            <Button
+              variant="primary"
+              onClick={handleSaveNote}
+              disabled={!title.trim() && !content.trim()}
+              className="w-full mt-2"
             >
-              <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
-              {isPinned ? 'Pinned' : 'Not Pinned'}
-            </button>
+              <StickyNote className="h-4 w-4" /> Save Note
+            </Button>
           </div>
-
-          <Button
-            variant="primary"
-            onClick={handleSaveNote}
-            disabled={!title.trim() && !content.trim()}
-            className="w-full min-h-[48px] mt-2 font-bold flex items-center justify-center gap-2"
-          >
-            <StickyNote className="h-4 w-4" /> Save Note
-          </Button>
-        </div>
-      </Sheet>
+        </Sheet>
+      </div>
     </div>
   );
 }

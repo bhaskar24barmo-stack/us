@@ -6,39 +6,40 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+        sans: ['"DM Sans"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'sans-serif'],
+        serif: ['"Newsreader"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
         ink: {
-          950: '#07050b',
-          900: '#0d0914',
-          850: '#140f1e',
-          800: '#1c1529',
-          700: '#281e3b',
+          950: '#06040b',
+          900: '#0b0614',
+          850: '#151021',
+          800: '#1d162c',
+          700: '#2a203e',
         },
         rose: {
-          glow: '#f43f5e',
+          glow: '#e11d48',
           soft: '#fda4af',
         },
         violet: {
-          glow: '#8b5cf6',
-          electric: '#a855f7',
+          glow: '#d9a45b',
+          electric: '#f43f5e',
         },
         champagne: {
-          DEFAULT: '#e5c17d',
+          DEFAULT: '#d9a45b',
           soft: '#f3dcb0',
         },
       },
       backgroundImage: {
-        'love-gradient': 'linear-gradient(135deg, #e11d48 0%, #9333ea 100%)',
-        'love-gradient-soft': 'linear-gradient(135deg, rgba(225,29,72,0.16) 0%, rgba(147,51,234,0.16) 100%)',
-        'midnight-radial': 'radial-gradient(ellipse 80% 60% at 15% 0%, rgba(225,29,72,0.12), transparent 55%), radial-gradient(ellipse 70% 60% at 85% 100%, rgba(124,58,237,0.12), transparent 55%)',
+        'love-gradient': 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)',
+        'love-gradient-soft': 'linear-gradient(135deg, rgba(225,29,72,0.14) 0%, rgba(217,164,91,0.12) 100%)',
+        'midnight-radial': 'radial-gradient(ellipse 80% 55% at 15% 0%, rgba(225,29,72,0.10), transparent 55%), radial-gradient(ellipse 70% 55% at 85% 100%, rgba(217,164,91,0.08), transparent 55%)',
       },
       boxShadow: {
-        'glow-pink': '0 10px 28px -8px rgba(225, 29, 72, 0.45)',
-        'glow-violet': '0 10px 28px -8px rgba(139, 92, 246, 0.45)',
-        'glass': '0 16px 44px -14px rgba(0, 0, 0, 0.72)',
+        'glow-pink': '0 10px 26px -10px rgba(225, 29, 72, 0.42)',
+        'glow-violet': '0 10px 26px -10px rgba(217, 164, 91, 0.32)',
+        'glass': '0 16px 40px -16px rgba(0, 0, 0, 0.65)',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',

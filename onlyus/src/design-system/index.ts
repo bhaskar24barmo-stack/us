@@ -6,3 +6,6 @@ export * from './Input';
 export * from './EmptyState';
 export * from './Skeleton';
 export * from './ScreenHeader';
+export * from './Switch';
+export * from './Badge';
+export * from './Tabs';

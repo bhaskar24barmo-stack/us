@@ -32,25 +32,25 @@ export default function CoupleBridgeCard({
   const statusMeta = isConnected
     ? {
         label: 'Characters Linked',
-        pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35',
-        lineClass: 'from-[var(--accent-primary)] via-emerald-400 to-[var(--accent-secondary)]',
+        pillClass: 'bg-emerald-500/12 text-[var(--semantic-success)] border-emerald-500/35',
+        lineClass: 'bg-emerald-500',
       }
     : isPendingApproval
     ? {
         label: 'Approval Requested',
-        pillClass: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-        lineClass: 'from-amber-400 via-[var(--accent-primary)] to-amber-400',
+        pillClass: 'bg-amber-500/12 text-[var(--semantic-warning)] border-amber-500/35',
+        lineClass: 'bg-amber-500',
       }
     : isRequestSent
     ? {
         label: 'Awaiting Approval',
-        pillClass: 'bg-sky-500/15 text-sky-300 border-sky-400/35',
-        lineClass: 'from-sky-400 via-[var(--accent-secondary)] to-sky-400',
+        pillClass: 'bg-[var(--accent-soft)] text-[var(--text-primary)] border-[var(--accent-primary)]/35',
+        lineClass: 'bg-[var(--accent-primary)]',
       }
     : {
         label: pairCode ? 'Invite Active' : 'Not Connected',
         pillClass: 'bg-[var(--surface-sunken)] text-[var(--text-muted)] border-[var(--border-subtle)]',
-        lineClass: 'from-[var(--border-subtle)] via-[var(--border-strong)] to-[var(--border-subtle)]',
+        lineClass: 'bg-[var(--border-strong)]',
       };
 
   const partnerPreview: Profile = isPendingApproval && pendingRequest
@@ -64,12 +64,12 @@ export default function CoupleBridgeCard({
     : partner;
 
   return (
-    <div className="pro-frame-card rounded-[24px] p-4 sm:p-5 space-y-4 overflow-hidden">
+    <div className="surface-card rounded-[16px] p-4 sm:p-5 space-y-4 overflow-hidden">
       {/* Top Status Strip */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] truncate">
+          <span className="text-xs font-semibold text-[var(--text-secondary)] truncate">
             Couple Link Status
           </span>
         </div>
@@ -79,10 +79,10 @@ export default function CoupleBridgeCard({
       </div>
 
       {/* Dual Character Visual Connection Stage */}
-      <div className="relative rounded-[18px] surface-sunken border border-[var(--border-subtle)] px-3 py-4 flex items-center justify-between gap-2">
+      <div className="relative rounded-[12px] surface-sunken px-3 py-4 flex items-center justify-between gap-2">
         {/* Me */}
         <motion.div
-          animate={isConnected ? { x: [0, 3, 0] } : undefined}
+          animate={isConnected ? { x: [0, 2, 0] } : undefined}
           transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
           className="flex flex-col items-center gap-1.5 min-w-[78px]"
         >
@@ -92,7 +92,7 @@ export default function CoupleBridgeCard({
           </span>
         </motion.div>
 
-        {/* Animated Connection Tether */}
+        {/* Connection Tether */}
         <div className="flex-1 flex flex-col items-center justify-center gap-1.5 px-1">
           <div className="relative w-full h-1 rounded-full bg-[var(--border-subtle)] overflow-hidden">
             <motion.div
@@ -102,20 +102,20 @@ export default function CoupleBridgeCard({
                   : undefined
               }
               transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
-              className={`h-full w-3/4 mx-auto rounded-full bg-gradient-to-r ${statusMeta.lineClass} ${
+              className={`h-full w-3/4 mx-auto rounded-full ${statusMeta.lineClass} ${
                 isConnected || isPendingApproval || isRequestSent ? 'opacity-100' : 'opacity-35'
               }`}
             />
           </div>
           <div className="flex items-center gap-1.5">
             <motion.div
-              animate={isConnected ? { scale: [1, 1.15, 1] } : undefined}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+              animate={isConnected ? { scale: [1, 1.08, 1] } : undefined}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
               className={`h-8 w-8 rounded-full flex items-center justify-center border ${
                 isConnected
-                  ? 'bg-love-gradient border-white/25 text-white shadow-glow-pink'
+                  ? 'bg-[var(--accent-primary)] border-transparent text-white shadow-sm'
                   : isPendingApproval
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                  ? 'bg-amber-500/15 border-amber-500/40 text-[var(--semantic-warning)]'
                   : 'surface-card border-[var(--border-strong)] text-[var(--text-muted)]'
               }`}
             >

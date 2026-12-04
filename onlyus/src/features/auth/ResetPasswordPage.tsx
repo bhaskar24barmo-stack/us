@@ -21,7 +21,7 @@ export default function ResetPasswordPage() {
     <AuthShell title="New password" subtitle="At least 12 characters.">
       <form onSubmit={submit} className="space-y-3">
         <input className={inputCls} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
-        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[var(--text-danger)]">{error}</p>}
         <button className={btnCls}>Save password</button>
       </form>
     </AuthShell>

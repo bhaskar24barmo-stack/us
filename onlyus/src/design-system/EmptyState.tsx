@@ -21,14 +21,16 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className={`flex flex-col items-center justify-center p-8 text-center glass rounded-3xl border border-[var(--glass-border)] space-y-3.5 my-4 ${className}`}
+      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+      className={`flex flex-col items-center justify-center p-8 text-center surface-card rounded-[16px] space-y-3.5 my-4 ${className}`}
     >
-      <div className="text-4xl select-none filter drop-shadow-md">{icon}</div>
+      <div className="h-12 w-12 rounded-[14px] bg-[var(--surface-sunken)] border border-[var(--border-subtle)] flex items-center justify-center text-2xl select-none text-[var(--accent-primary)]">
+        {icon}
+      </div>
       <div className="space-y-1 max-w-xs">
-        <h4 className="text-base font-bold text-[var(--text-primary)]">{title}</h4>
+        <h4 className="text-base font-semibold text-[var(--text-primary)]">{title}</h4>
         <p className="text-xs text-[var(--text-muted)] leading-relaxed">{description}</p>
       </div>
       {actionLabel && onAction && (

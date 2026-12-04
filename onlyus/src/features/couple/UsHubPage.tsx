@@ -199,7 +199,7 @@ export default function UsHubPage() {
 
         {/* Milestones Preview */}
         <Card className="space-y-3 text-left">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">
             Relationship Milestones
           </div>
           <div className="space-y-2.5 text-xs">

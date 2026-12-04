@@ -2,30 +2,32 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0b0614" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>ONLYUS</title>
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('onlyus.app.v1') || localStorage.getItem('onlyus-storage') || '';
+          var raw = localStorage.getItem('onlyus.v5') || localStorage.getItem('onlyus.app.v1') || localStorage.getItem('onlyus-storage') || '';
           var mode = 'dark';
           if (raw) {
             var parsed = JSON.parse(raw);
-            mode = (parsed && parsed.state && parsed.state.settings && parsed.state.settings.themeMode) || 'dark';
+            mode = (parsed && ((parsed.settings && parsed.settings.themeMode) || (parsed.state && parsed.state.settings && parsed.state.settings.themeMode))) || 'dark';
           }
           if (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
             mode = 'cream';
-          } else if (mode === 'auto' || mode === 'light') {
-            mode = mode === 'light' ? 'cream' : 'dark';
+          } else if (mode === 'auto') {
+            mode = 'dark';
+          } else if (mode === 'light') {
+            mode = 'cream';
           }
-          var bg = { dark: '#0d0d11', cream: '#faf6f0', rose: '#160910', ocean: '#07111d', emerald: '#06130d' }[mode] || '#0d0d11';
+          var bg = { dark: '#0b0614', cream: '#faf6f0', rose: '#160910', ocean: '#07111d', emerald: '#06130d' }[mode] || '#0b0614';
           document.documentElement.setAttribute('data-theme', mode);
           document.documentElement.style.backgroundColor = bg;
           var m = document.querySelector('meta[name="theme-color"]');

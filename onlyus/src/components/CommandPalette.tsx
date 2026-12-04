@@ -144,7 +144,7 @@ export default function CommandPalette({
             onKeyDown={handleKeyDown}
             role="dialog"
             aria-label="Quick navigation"
-            className="w-full max-w-lg rounded-2xl glass-strong border border-[var(--border-strong)] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg rounded-[16px] bg-[var(--surface-elevated)] border border-[var(--border-strong)] shadow-[var(--card-shadow)] overflow-hidden"
           >
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
               <Search className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
@@ -156,9 +156,9 @@ export default function CommandPalette({
                   setActiveIdx(0);
                 }}
                 placeholder="Jump to a space, setting, or theme..."
-                className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none !border-0 !bg-transparent"
+                className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none border-0"
               />
-              <kbd className="text-[10px] px-1.5 py-0.5 rounded surface-sunken text-[var(--text-muted)] font-mono">
+              <kbd className="text-[10px] px-1.5 py-0.5 rounded-[6px] surface-sunken text-[var(--text-muted)] font-mono">
                 ESC
               </kbd>
             </div>
@@ -178,7 +178,7 @@ export default function CommandPalette({
                       type="button"
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={item.action}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-sm transition-colors ${
+                      className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-[12px] text-left text-sm transition-colors ${
                         active
                           ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'

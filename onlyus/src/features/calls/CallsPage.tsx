@@ -1,10 +1,12 @@
-import { motion } from 'framer-motion';
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
 import { ListStateBanner } from '@/components/ListStateGuard';
-import { Card } from '@/design-system/Card';
+import { Badge } from '@/design-system/Badge';
 import { Button } from '@/design-system/Button';
+import { Card } from '@/design-system/Card';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { getLiveKitConfig } from '@/services/livekit';
 import { useAppStore } from '@/stores/useAppStore';
@@ -17,6 +19,7 @@ function formatDur(sec?: number) {
 }
 
 export default function CallsPage() {
+  const navigate = useNavigate();
   const { currentUserRole, profiles, calls, pairCode, startCall } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
@@ -25,123 +28,134 @@ export default function CallsPage() {
   const lk = getLiveKitConfig();
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-5 no-scrollbar">
-      <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold bg-love-gradient bg-clip-text text-transparent">
-            {COPY.calls.title}
-          </h1>
-          <p className="text-xs text-white/60">
-            {lk.configured ? 'LiveKit HD Connected' : 'LiveKit HD Voice & Video'}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <motion.button
-            whileTap={{ scale: 0.92 }}
-            onClick={() => startCall('voice')}
-            aria-label="Start voice call"
-            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-rose-glow hover:border-rose-glow/50 transition-colors"
-          >
-            <Phone className="h-5 w-5" />
-          </motion.button>
-          <motion.button
-            whileTap={{ scale: 0.92 }}
-            onClick={() => startCall('video')}
-            aria-label="Start video call"
-            className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl bg-love-gradient text-white flex items-center justify-center shadow-glow-pink transition-transform"
-          >
-            <Video className="h-5 w-5" />
-          </motion.button>
-        </div>
-      </div>
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">{COPY.calls.title}</span>}
+        subtitle={lk.configured ? 'LiveKit HD Connected' : 'Private Voice & Video'}
+        onBack={() => navigate('/chats')}
+        right={
+          <>
+            <button
+              type="button"
+              onClick={() => startCall('voice')}
+              aria-label="Start voice call"
+              className="min-h-[44px] min-w-[44px] rounded-[12px] surface-card flex items-center justify-center text-[var(--accent-primary)] hover:border-[var(--border-strong)] transition-colors"
+            >
+              <Phone className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => startCall('video')}
+              aria-label="Start video call"
+              className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-sm hover:brightness-110 transition-all"
+            >
+              <Video className="h-5 w-5" />
+            </button>
+          </>
+        }
+      />
 
-      {/* Quick Call Card */}
-      <Card variant="glow" className="p-5 space-y-4">
-        <div className="flex items-center gap-3.5">
-          <AvatarBubble profile={partner} size="lg" showOnline />
-          <div className="flex-1 min-w-0">
-            <h2 className="font-semibold text-base truncate">{partner.display_name}</h2>
-            <p className="text-xs text-white/65 truncate">{partner.status_text || 'Ready to talk'}</p>
+      <div className="max-w-3xl mx-auto px-4 md:px-8 pt-4 space-y-6">
+        <ListStateBanner showUnpaired paired={Boolean(pairCode)} />
+
+        {/* Quick Call Card */}
+        <Card variant="elevated" className="p-5 space-y-4">
+          <div className="flex items-center gap-3.5">
+            <AvatarBubble profile={partner} size="lg" showOnline />
+            <div className="flex-1 min-w-0 text-left">
+              <h2 className="font-serif-love text-xl text-[var(--text-primary)] truncate">
+                {partner.display_name}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">
+                {partner.status_text || 'Ready to talk'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => startCall('voice')}
-            className="flex items-center justify-center gap-2 text-xs font-semibold"
-          >
-            <Phone className="h-4 w-4 text-rose-glow" /> {COPY.calls.voiceCall}
-          </Button>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => startCall('video')}
-            className="flex items-center justify-center gap-2 text-xs font-semibold shadow-glow-pink"
-          >
-            <Video className="h-4 w-4" /> {COPY.calls.videoCall}
-          </Button>
-        </div>
-      </Card>
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => startCall('voice')}
+              className="text-xs"
+            >
+              <Phone className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{COPY.calls.voiceCall}</span>
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => startCall('video')}
+              className="text-xs"
+            >
+              <Video className="h-4 w-4" />
+              <span>{COPY.calls.videoCall}</span>
+            </Button>
+          </div>
+        </Card>
 
-      {/* Recent Call History */}
-      <div className="space-y-2.5">
-        <h3 className="text-xs uppercase tracking-wider text-white/50 font-semibold px-1">Recent Calls</h3>
-        {calls.length === 0 ? (
-          <EmptyState
-            icon="📞"
-            title={COPY.calls.emptyTitle}
-            description={COPY.calls.emptyDesc}
-            actionLabel={COPY.calls.emptyAction}
-            onAction={() => startCall('voice')}
-          />
-        ) : (
-          calls.map((c) => {
-            const isOutgoing = c.caller_id === me.id;
-            const isMissed = c.status === 'missed' || c.status === 'declined';
-            return (
-              <Card key={c.id} variant="glass" className="p-3.5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
+        {/* Recent Call History */}
+        <div className="space-y-2.5 text-left">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] px-1">Recent Calls</h3>
+          {calls.length === 0 ? (
+            <EmptyState
+              icon={<Phone className="h-5 w-5" />}
+              title={COPY.calls.emptyTitle}
+              description={COPY.calls.emptyDesc}
+              actionLabel={COPY.calls.emptyAction}
+              onAction={() => startCall('voice')}
+            />
+          ) : (
+            <div className="surface-card rounded-[16px] overflow-hidden divide-y divide-[var(--border-subtle)]">
+              {calls.map((c) => {
+                const isOutgoing = c.caller_id === me.id;
+                const isMissed = c.status === 'missed' || c.status === 'declined';
+                return (
                   <div
-                    className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      isMissed ? 'bg-rose-500/20 text-rose-400' : 'bg-white/10 text-white/80'
-                    }`}
+                    key={c.id}
+                    className="min-h-[60px] px-4 py-3 flex items-center justify-between gap-3"
                   >
-                    {isMissed ? (
-                      <PhoneMissed className="h-4 w-4" />
-                    ) : isOutgoing ? (
-                      <PhoneOutgoing className="h-4 w-4 text-emerald-400" />
-                    ) : (
-                      <PhoneIncoming className="h-4 w-4 text-sky-400" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium flex items-center gap-2">
-                      <span>{partner.display_name}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 uppercase">
-                        {c.kind}
-                      </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                          isMissed
+                            ? 'bg-[var(--accent-soft)] text-[var(--text-danger)]'
+                            : 'surface-sunken text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {isMissed ? (
+                          <PhoneMissed className="h-4 w-4" />
+                        ) : isOutgoing ? (
+                          <PhoneOutgoing className="h-4 w-4 text-[var(--semantic-success)]" />
+                        ) : (
+                          <PhoneIncoming className="h-4 w-4 text-[var(--accent-primary)]" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                          <span className="truncate">{partner.display_name}</span>
+                          <Badge tone="neutral">{c.kind}</Badge>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
+                          {isMissed ? 'Missed' : formatDur(c.duration_sec)} &middot;{' '}
+                          {new Date(c.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-white/55">
-                      {isMissed ? 'Missed' : formatDur(c.duration_sec)} •{' '}
-                      {new Date(c.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => startCall(c.kind)}
+                      aria-label={`Call back ${c.kind}`}
+                      className="min-h-[44px] min-w-[44px] rounded-[12px] surface-sunken flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors shrink-0"
+                    >
+                      {c.kind === 'video' ? <Video className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
+                    </button>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => startCall(c.kind)}
-                  aria-label={`Call back ${c.kind}`}
-                  className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-xl glass flex items-center justify-center text-white/75 hover:text-rose-glow transition-colors"
-                >
-                  {c.kind === 'video' ? <Video className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
-                </button>
-              </Card>
-            );
-          })
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

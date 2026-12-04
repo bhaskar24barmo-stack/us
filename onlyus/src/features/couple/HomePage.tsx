@@ -26,6 +26,7 @@ import RealEmoji from '@/components/RealEmoji';
 import WhatsNewSheet from '@/components/WhatsNewSheet';
 import TiltCard from '@/components/TiltCard';
 import { Button } from '@/design-system/Button';
+import { Card } from '@/design-system/Card';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
@@ -295,16 +296,16 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
           {/* Primary Column */}
           <div className="lg:col-span-7 space-y-6">
             {/* Hero 1: CounterHero (Centered digits per Section 10 rule 1) */}
-            <TiltCard className="surface-card rounded-[20px] p-4 min-h-[176px] flex flex-col items-center justify-center text-center space-y-2">
+            <TiltCard className="surface-card rounded-[16px] p-5 min-h-[168px] flex flex-col items-center justify-center text-center space-y-2">
               <div className="text-sm font-serif-love italic text-[var(--text-secondary)] flex items-center gap-1.5">
                 <Heart className="h-4 w-4 text-[var(--accent-primary)] fill-[var(--accent-primary)]" />
-                <span>Days Together</span>
+                <span>{COPY.home.daysTogether}</span>
               </div>
               <div className="text-[44px] leading-none font-serif-love tracking-tight tabular-nums text-[var(--text-primary)]">
                 {daysTogether}
               </div>
               <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                next: {nextMilestone} days &middot; {milestoneLeft} days left
+                Next milestone: {nextMilestone} days &middot; {milestoneLeft} days left
               </p>
             </TiltCard>
 
@@ -334,10 +335,10 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               })}
             </div>
 
-            {/* Partner & Heartbeat 2-column row (12dp gutter, 168dp height) */}
+            {/* Partner & Heartbeat 2-column row */}
             <div className="grid grid-cols-2 gap-3">
               {/* Partner Card */}
-              <div className="surface-card rounded-[20px] p-4 min-h-[168px] flex flex-col justify-between text-left">
+              <Card variant="surface" className="min-h-[164px] flex flex-col justify-between text-left">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <AvatarBubble profile={partner} size="sm" showOnline />
@@ -349,9 +350,9 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     type="button"
                     onClick={celebrateStreak}
                     aria-label="Celebrate streak"
-                    className="min-h-[44px] min-w-[44px] -my-2 px-1.5 flex items-center justify-end gap-1 text-xs font-semibold text-amber-400 tabular-nums shrink-0"
+                    className="min-h-[44px] min-w-[44px] -my-2 px-1.5 flex items-center justify-end gap-1 text-xs font-semibold text-[var(--semantic-warning)] tabular-nums shrink-0"
                   >
-                    <Flame className="h-4 w-4 fill-amber-400" />
+                    <Flame className="h-4 w-4 fill-current" />
                     <span>{world.streakDays}d</span>
                   </button>
                 </div>
@@ -367,7 +368,7 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                         <span>&middot;</span>
                         <span className="inline-flex items-center gap-1">
                           {partnerCare.charging ? (
-                            <BatteryCharging className="h-3.5 w-3.5 text-emerald-400" />
+                            <BatteryCharging className="h-3.5 w-3.5 text-[var(--semantic-success)]" />
                           ) : (
                             <Battery className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                           )}
@@ -392,10 +393,10 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     <MessageCircleHeart className="h-4 w-4 text-[var(--accent-primary)]" />
                   )}
                 </button>
-              </div>
+              </Card>
 
               {/* Heartbeat Card */}
-              <div className="surface-card rounded-[20px] p-4 min-h-[168px] flex flex-col justify-between text-left">
+              <Card variant="surface" className="min-h-[164px] flex flex-col justify-between text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[var(--text-primary)]">Heartbeat</span>
                   <Radio className="h-4 w-4 text-[var(--accent-primary)]" />
@@ -404,33 +405,35 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                   {pingSent ? 'Pulse sent cleanly' : 'Tap to pulse or hold together'}
                 </p>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
                     onClick={handleThinkingOfYou}
-                    className="min-h-[44px] flex-1 rounded-[12px] bg-love-gradient text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="flex-1 text-xs"
                   >
                     {pingSent ? <Check className="h-4 w-4" /> : <Heart className="h-4 w-4 fill-white" />}
                     <span>{pingSent ? 'Sent' : 'Pulse'}</span>
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => setTouchModalOpen(true)}
                     aria-label="Open simultaneous touch"
-                    className="min-h-[44px] min-w-[44px] rounded-[12px] surface-sunken text-[var(--accent-primary)] flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-[12px] surface-sunken text-[var(--accent-primary)] flex items-center justify-center hover:border-[var(--border-strong)] transition-colors"
                   >
                     <Sparkles className="h-4 w-4" />
                   </button>
                 </div>
-              </div>
+              </Card>
             </div>
 
             {/* Partner Battery Care Alert */}
             {partnerCare.battery !== null && partnerCare.battery <= 20 && !partnerCare.charging && (
-              <div className="rounded-[20px] bg-amber-500/10 border border-amber-400/35 p-4 flex items-center justify-between gap-3">
+              <Card variant="elevated" className="border-amber-500/35 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <Battery className="h-5 w-5 text-amber-400 shrink-0" />
+                  <Battery className="h-5 w-5 text-[var(--semantic-warning)] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-amber-300 truncate">
+                    <div className="text-xs font-semibold text-[var(--semantic-warning)] truncate">
                       {partner.display_name}&apos;s battery is {partnerCare.battery}%
                     </div>
                     <p className="text-xs text-[var(--text-muted)] truncate">
@@ -438,8 +441,10 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     </p>
                   </div>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => {
                     triggerHeartbeatHaptic();
                     playSoftChime('send');
@@ -450,17 +455,17 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     setPingSent(true);
                     setTimeout(() => setPingSent(false), 2000);
                   }}
-                  className="shrink-0 min-h-[44px] px-3.5 rounded-[12px] bg-amber-400 text-ink-950 text-xs font-semibold flex items-center gap-1"
+                  className="shrink-0"
                 >
-                  Remind <Zap className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  Remind <Zap className="h-3.5 w-3.5 text-[var(--semantic-warning)]" />
+                </Button>
+              </Card>
             )}
 
             {/* Daily Reflection Card */}
-            <div className="surface-card rounded-[20px] p-4 space-y-3 text-left">
-              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" /> Daily Reflection
+            <Card variant="surface" className="space-y-3 text-left">
+              <div className="text-xs font-semibold text-[var(--accent-primary)] flex items-center gap-2">
+                <Sparkles className="h-4 w-4" /> {COPY.home.dailyQuestionTitle}
               </div>
               <p className="font-serif-love text-xl leading-snug text-[var(--text-primary)]">{reflectionQuestion}</p>
 
@@ -489,15 +494,15 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                     placeholder={COPY.home.dailyAnswerPlaceholder}
                     className="flex-1 min-h-[44px] rounded-[12px] surface-sunken px-3.5 text-sm outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)]"
                   />
-                  <Button type="submit" variant="primary" size="md" className="rounded-[12px] shrink-0">
+                  <Button type="submit" variant="primary" size="md" className="shrink-0">
                     {COPY.actions.reveal}
                   </Button>
                 </form>
               )}
-            </div>
+            </Card>
           </div>
 
-          {/* Secondary Column (Stacks below on mobile, side-by-side Bento on lg+) */}
+          {/* Secondary Column */}
           <div className="lg:col-span-5 space-y-6">
             <LoveWidget />
 
@@ -505,18 +510,18 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               <button
                 type="button"
                 onClick={() => navigate('/countdowns')}
-                className="w-full surface-card rounded-[20px] p-4 min-h-[56px] flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-colors"
+                className="w-full surface-card rounded-[16px] p-4 min-h-[56px] flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 rounded-[12px] bg-amber-400/12 flex items-center justify-center shrink-0">
-                    <Timer className="h-5 w-5 text-amber-400" />
+                  <div className="h-10 w-10 rounded-[12px] bg-[var(--surface-sunken)] flex items-center justify-center shrink-0">
+                    <Timer className="h-5 w-5 text-[var(--semantic-warning)]" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Next Countdown</div>
+                    <div className="text-xs font-medium text-[var(--text-muted)]">Next Countdown</div>
                     <div className="text-sm font-semibold text-[var(--text-primary)] truncate">{nextCountdown.title}</div>
                   </div>
                 </div>
-                <span className="text-xs font-semibold tabular-nums text-amber-400 shrink-0">
+                <span className="text-xs font-semibold tabular-nums text-[var(--semantic-warning)] shrink-0">
                   {Math.max(0, Math.ceil((new Date(nextCountdown.target_at).getTime() - nowMs) / 86400000))}d left
                 </span>
               </button>
@@ -525,13 +530,13 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
             {latestPhoto && (
               <div
                 onClick={() => navigate('/gallery')}
-                className="surface-card rounded-[20px] overflow-hidden cursor-pointer hover:border-[var(--border-strong)] transition-colors"
+                className="surface-card rounded-[16px] overflow-hidden cursor-pointer hover:border-[var(--border-strong)] transition-colors"
               >
                 <div className="h-44 w-full relative">
                   <img src={latestPhoto} alt="Recent memory" className="h-full w-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-4">
                     <div className="text-left">
-                      <div className="text-[11px] uppercase tracking-wider text-white/75 font-semibold">
+                      <div className="text-xs font-medium text-white/80">
                         Recent Memory
                       </div>
                       <div className="text-sm font-semibold text-white">Open Memories &rarr;</div>
@@ -541,12 +546,12 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               </div>
             )}
 
-            {/* Quick Space Row (12dp gutter, 20dp cards, 44dp+ targets) */}
+            {/* Quick Space Row */}
             <div className="grid grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => navigate('/camera')}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
                 <Camera className="h-5 w-5 text-[var(--accent-primary)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Camera</span>
@@ -554,39 +559,39 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
               <button
                 type="button"
                 onClick={() => navigate('/calls')}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
-                <Phone className="h-5 w-5 text-emerald-400" />
+                <Phone className="h-5 w-5 text-[var(--semantic-success)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Calls</span>
               </button>
               <button
                 type="button"
                 onClick={handleMissingYou}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
-                <Image className="h-5 w-5 text-sky-400" />
+                <Image className="h-5 w-5 text-[var(--accent-secondary)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Miss You</span>
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/countdowns')}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
-                <Timer className="h-5 w-5 text-amber-400" />
+                <Timer className="h-5 w-5 text-[var(--semantic-warning)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Dates</span>
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/bucket-list')}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
-                <CheckSquare className="h-5 w-5 text-emerald-400" />
+                <CheckSquare className="h-5 w-5 text-[var(--semantic-success)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Bucket</span>
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/journal')}
-                className="min-h-[88px] surface-card rounded-[20px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
+                className="min-h-[84px] surface-card rounded-[16px] p-4 flex flex-col items-start justify-between text-left hover:border-[var(--border-strong)] transition-colors"
               >
                 <NotebookPen className="h-5 w-5 text-[var(--accent-primary)]" />
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Journal</span>

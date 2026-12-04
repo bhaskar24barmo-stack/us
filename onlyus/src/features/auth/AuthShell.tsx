@@ -4,21 +4,21 @@ import type { ReactNode } from 'react';
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <main className="min-h-full grid place-items-center px-5 py-8 bg-ink-950 bg-midnight-radial overflow-y-auto">
+    <main className="min-h-full grid place-items-center px-5 py-8 bg-editorial-canvas overflow-y-auto">
       <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="glass-premium w-full max-w-[400px] rounded-[32px] p-7 sm:p-8 shadow-2xl border border-white/15"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-[400px] rounded-[20px] bg-[var(--surface-elevated)] border border-[var(--border-strong)] p-6 sm:p-8 shadow-[var(--card-shadow)]"
       >
-        <div className="mx-auto h-14 w-14 rounded-2xl bg-love-gradient flex items-center justify-center shadow-glow-pink border border-white/25">
-          <Heart className="h-7 w-7 text-white fill-white" />
+        <div className="mx-auto h-12 w-12 rounded-[14px] bg-[var(--accent-primary)] flex items-center justify-center shadow-sm">
+          <Heart className="h-6 w-6 text-white fill-white" />
         </div>
-        <h1 className="mt-4 text-center text-2xl font-bold tracking-tight text-white">
+        <h1 className="mt-4 text-center font-serif-love text-3xl tracking-tight text-[var(--text-primary)]">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1.5 text-center text-sm text-white/60 leading-relaxed">
+          <p className="mt-1.5 text-center text-sm text-[var(--text-secondary)] leading-relaxed">
             {subtitle}
           </p>
         )}
@@ -29,6 +29,6 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 }
 
 export const inputCls =
-  'w-full rounded-2xl bg-white/[0.06] border border-white/12 px-4 py-3 text-[15px] text-white outline-none focus:border-rose-400/70 transition-colors placeholder:text-white/35 min-h-[48px]';
+  'w-full rounded-[12px] bg-[var(--surface-sunken)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-[15px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--focus-ring)] transition-colors placeholder:text-[var(--text-muted)] min-h-[44px]';
 export const btnCls =
-  'w-full rounded-2xl bg-love-gradient py-3.5 text-sm font-semibold text-white shadow-glow-pink disabled:opacity-50 active:scale-[0.98] transition-all min-h-[48px]';
+  'w-full rounded-[12px] bg-[var(--accent-primary)] py-3 text-sm font-semibold text-white hover:brightness-110 active:scale-[0.98] disabled:opacity-50 transition-all min-h-[46px]';

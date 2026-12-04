@@ -30,6 +30,7 @@ import TiltCard from '@/components/TiltCard';
 import { Button } from '@/design-system/Button';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { Sheet } from '@/design-system/Sheet';
+import { Switch } from '@/design-system/Switch';
 import { AURA_RINGS, FRAME_STYLES } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/authStore';
 import { exportCoupleDataToZip } from '@/services/backupExport';
@@ -37,12 +38,12 @@ import { useAppStore } from '@/stores/useAppStore';
 import type { AuraRingId, ChatThemeId, FrameStyleId, WallpaperId } from '@/types/models';
 
 const CHAT_THEMES: Array<{ id: ChatThemeId; label: string; colors: string }> = [
-  { id: 'rose-pink', label: 'Rose Velvet', colors: 'from-rose-500 to-violet-500' },
-  { id: 'midnight-purple', label: 'Midnight Violet', colors: 'from-violet-600 to-indigo-700' },
-  { id: 'ocean-blue', label: 'Oceanic Blue', colors: 'from-sky-500 to-indigo-600' },
+  { id: 'rose-pink', label: 'Rose Velvet', colors: 'from-rose-500 to-rose-700' },
+  { id: 'midnight-purple', label: 'Slate Midnight', colors: 'from-slate-700 to-slate-900' },
+  { id: 'ocean-blue', label: 'Oceanic Blue', colors: 'from-sky-500 to-sky-700' },
   { id: 'amoled-black', label: 'Obsidian Pure', colors: 'from-zinc-800 to-zinc-950' },
   { id: 'sunset', label: 'Golden Sunset', colors: 'from-rose-500 to-amber-500' },
-  { id: 'lavender-dream', label: 'Lavender Mist', colors: 'from-purple-400 to-fuchsia-500' },
+  { id: 'lavender-dream', label: 'Crimson Blush', colors: 'from-rose-400 to-amber-400' },
 ];
 
 const WALLPAPERS: Array<{ id: WallpaperId; label: string }> = [
@@ -51,51 +52,6 @@ const WALLPAPERS: Array<{ id: WallpaperId; label: string }> = [
   { id: 'hearts', label: 'Floating Hearts' },
   { id: 'minimal', label: 'Minimal' },
 ];
-
-function ProSwitch({
-  checked,
-  onChange,
-  label,
-  hint,
-  icon,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-  hint: string;
-  icon: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors text-left"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        {icon}
-        <div className="min-w-0">
-          <div className="text-sm font-semibold text-[var(--text-primary)]">{label}</div>
-          <div className="text-xs text-[var(--text-muted)] truncate">{hint}</div>
-        </div>
-      </div>
-      <span
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
-          checked
-            ? 'bg-love-gradient border-transparent'
-            : 'bg-[var(--surface-sunken)] border-[var(--border-strong)]'
-        }`}
-      >
-        <span
-          className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </span>
-    </button>
-  );
-}
 
 export default function ProfilePage({ onOpenNotifications }: { onOpenNotifications: () => void }) {
   const {
@@ -246,7 +202,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
 
         {/* 2. Pro Profile Hero Identity & Outer Frame Card */}
         <TiltCard>
-          <form onSubmit={saveProfile} className="pro-frame-card rounded-[24px] p-5 sm:p-6 space-y-5 text-left">
+          <form onSubmit={saveProfile} className="surface-card rounded-[16px] p-5 sm:p-6 space-y-5 text-left">
             <div className="flex flex-col sm:flex-row sm:items-center gap-5">
               <div className="flex items-center gap-4">
                 <AvatarBubble profile={me} size="lg" showOnline />
@@ -343,7 +299,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                       onClick={() => updateProfile(role, { aura_ring: ring.id as AuraRingId })}
                       className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-all shrink-0 flex items-center gap-1.5 ${
                         active
-                          ? 'bg-love-gradient text-white border-transparent shadow-glow-pink'
+                          ? 'bg-[var(--accent-primary)] text-white border-transparent'
                           : 'surface-sunken border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -415,14 +371,14 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
           </form>
         </TiltCard>
 
-        {/* 3. Pro Customization Studio (Themes + Card Outer Borders + Bubbles + Wallpaper) */}
-        <div className="pro-frame-card rounded-[24px] p-5 sm:p-6 space-y-5 text-left">
+        {/* 3. Customization Studio */}
+        <div className="surface-card rounded-[16px] p-5 sm:p-6 space-y-5 text-left">
           <div>
             <div className="text-xs font-semibold flex items-center justify-between mb-3">
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                <Sun className="h-4 w-4 text-amber-400" /> Theme Mode
+                <Sun className="h-4 w-4 text-[var(--semantic-warning)]" /> Theme Mode
               </span>
-              <span className="text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
+              <span className="text-xs text-[var(--text-muted)]">
                 {settings.themeMode}
               </span>
             </div>
@@ -443,9 +399,9 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                     key={id}
                     type="button"
                     onClick={() => updateSettings({ themeMode: id })}
-                    className={`min-h-[56px] py-2.5 px-2 rounded-2xl text-xs font-semibold flex flex-col items-center justify-center gap-1.5 border transition-all ${
+                    className={`min-h-[56px] py-2.5 px-2 rounded-[12px] text-xs font-semibold flex flex-col items-center justify-center gap-1.5 border transition-colors ${
                       active
-                        ? 'bg-love-gradient text-white border-transparent shadow-glow-pink'
+                        ? 'bg-[var(--accent-primary)] text-white border-transparent'
                         : 'surface-sunken border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -471,7 +427,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                     key={frame.id}
                     type="button"
                     onClick={() => updateSettings({ frameStyle: frame.id })}
-                    className={`min-h-[56px] p-3 rounded-[16px] text-left flex items-center justify-between gap-3 border transition-all ${
+                    className={`min-h-[56px] p-3 rounded-[12px] text-left flex items-center justify-between gap-3 border transition-colors ${
                       active
                         ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]'
                         : 'surface-sunken border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
@@ -498,7 +454,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                   key={t.id}
                   type="button"
                   onClick={() => updateSettings({ chatTheme: t.id })}
-                  className={`min-h-[44px] px-3 py-2 rounded-[14px] text-left text-xs flex items-center gap-2 border transition-colors ${
+                  className={`min-h-[44px] px-3 py-2 rounded-[12px] text-left text-xs flex items-center gap-2 border transition-colors ${
                     settings.chatTheme === t.id
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
                       : 'border-[var(--border-subtle)] surface-sunken text-[var(--text-secondary)]'
@@ -521,7 +477,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
                   onClick={() => updateSettings({ wallpaper: w.id })}
                   className={`min-h-[44px] px-4 rounded-full text-xs font-semibold border transition-colors ${
                     settings.wallpaper === w.id
-                      ? 'bg-love-gradient text-white border-transparent shadow-glow-pink'
+                      ? 'bg-[var(--accent-primary)] text-white border-transparent'
                       : 'surface-sunken border-[var(--border-subtle)] text-[var(--text-secondary)]'
                   }`}
                 >
@@ -532,9 +488,9 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
           </div>
         </div>
 
-        {/* 4. Pro Preferences & Security Controls */}
-        <div className="pro-frame-card rounded-[24px] overflow-hidden text-left">
-          <ProSwitch
+        {/* 4. Preferences & Security Controls */}
+        <div className="surface-card rounded-[16px] overflow-hidden text-left">
+          <Switch
             checked={settings.soundEffects}
             onChange={(soundEffects) => updateSettings({ soundEffects })}
             label="Sound Effects"
@@ -542,7 +498,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             icon={<Volume2 className="h-5 w-5 text-[var(--accent-primary)] shrink-0" />}
           />
           <div className="ml-12 border-t border-[var(--border-subtle)]" />
-          <ProSwitch
+          <Switch
             checked={settings.readReceipts}
             onChange={(readReceipts) => updateSettings({ readReceipts })}
             label="Read Receipts"
@@ -556,7 +512,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors text-left"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Bell className="h-5 w-5 text-sky-400 shrink-0" />
+              <Bell className="h-5 w-5 text-[var(--accent-secondary)] shrink-0" />
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-[var(--text-primary)]">Notification Preferences</div>
                 <div className="text-xs text-[var(--text-muted)] truncate">Quiet hours, sounds &amp; alerts</div>
@@ -570,7 +526,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
             className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-sunken)]/60 transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Lock className="h-5 w-5 text-emerald-400 shrink-0" />
+              <Lock className="h-5 w-5 text-[var(--semantic-success)] shrink-0" />
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-[var(--text-primary)]">App Lock, PIN &amp; Account Deletion</div>
                 <div className="text-xs text-[var(--text-muted)] truncate">6-digit PBKDF2 lock, biometrics &amp; privacy</div>
@@ -581,7 +537,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
         </div>
 
         {/* 5. Archive Backup & Session Controls */}
-        <div className="pro-frame-card rounded-[24px] p-5 space-y-3.5 text-xs text-left">
+        <div className="surface-card rounded-[16px] p-5 space-y-3.5 text-xs text-left">
           <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text-primary)]">
             <Smartphone className="h-4 w-4 text-[var(--accent-primary)]" /> Backup &amp; Device Session
           </div>

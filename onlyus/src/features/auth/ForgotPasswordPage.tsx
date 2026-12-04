@@ -12,13 +12,19 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell title="Reset password">
-      {sent ? <p className="text-center text-white/70">If that email is approved, a reset link is on its way.</p> : (
+      {sent ? (
+        <p className="text-center text-sm text-[var(--text-secondary)]">
+          If that email is registered, a reset link is on its way.
+        </p>
+      ) : (
         <form onSubmit={submit} className="space-y-3">
           <input className={inputCls} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <button className={btnCls}>Send reset link</button>
         </form>
       )}
-      <Link to="/login" className="block text-center text-sm text-white/60">Back to sign in</Link>
+      <Link to="/login" className="block text-center text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+        Back to sign in
+      </Link>
     </AuthShell>
   );
 }

@@ -1,10 +1,11 @@
-import { ArrowLeft, Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ListSkeleton, ListStateBanner } from '@/components/ListStateGuard';
 import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
+import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { CONVERSATION_ID } from '@/data/demoData';
 import { supabase } from '@/lib/supabase';
@@ -179,101 +180,93 @@ export default function BucketListPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] space-y-4 no-scrollbar">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label="Back"
-          className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-2xl glass flex items-center justify-center text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold bg-love-gradient bg-clip-text text-transparent">
-            {COPY.bucketList.title}
-          </h1>
-          <p className="text-xs text-white/55">{COPY.bucketList.subtitle}</p>
-        </div>
-      </div>
-
-      <form onSubmit={addItem} className="flex gap-2">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Add a dream or date idea…"
-          className="flex-1 rounded-2xl glass px-4 py-3 text-xs outline-none border border-white/15 focus:border-rose-glow text-white"
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          size="md"
-          className="flex items-center gap-1.5 shadow-glow-pink shrink-0 text-xs font-semibold"
-        >
-          <Plus className="h-4 w-4" /> {COPY.actions.add}
-        </Button>
-      </form>
-
-      <ListStateBanner
-        error={syncError}
-        onRetry={() => {
-          setSyncError(null);
-          setLoading(true);
-          setRetryTick((n) => n + 1);
-        }}
-        showUnpaired
-        paired={Boolean(pairCode)}
+    <div className="h-full overflow-y-auto no-scrollbar pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-10">
+      <ScreenHeader
+        title={<span className="font-serif-love text-2xl">{COPY.bucketList.title}</span>}
+        subtitle={COPY.bucketList.subtitle}
+        onBack={() => navigate(-1)}
       />
 
-      {loading && items.length === 0 ? (
-        <ListSkeleton variant="list" count={3} />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon="✨"
-          title={COPY.bucketList.emptyTitle}
-          description={COPY.bucketList.emptyDesc}
+      <div className="max-w-3xl mx-auto px-4 md:px-8 pt-4 space-y-5">
+        <form onSubmit={addItem} className="flex gap-2">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Add a dream or date idea…"
+            className="flex-1 min-h-[44px] rounded-[12px] surface-card px-4 py-2.5 text-sm outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          />
+          <Button type="submit" variant="primary" size="md" className="shrink-0 text-xs">
+            <Plus className="h-4 w-4" /> {COPY.actions.add}
+          </Button>
+        </form>
+
+        <ListStateBanner
+          error={syncError}
+          onRetry={() => {
+            setSyncError(null);
+            setLoading(true);
+            setRetryTick((n) => n + 1);
+          }}
+          showUnpaired
+          paired={Boolean(pairCode)}
         />
-      ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <Card key={item.id} variant="glass" className="p-3.5 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => toggleItem(item.id)}
-                className="flex items-center gap-3 flex-1 text-left min-w-0 min-h-[40px]"
-              >
-                <span
-                  className={`h-7 w-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-                    item.doneAt
-                      ? 'bg-emerald-500 border-emerald-400 text-white'
-                      : 'border-white/25 bg-white/5'
-                  }`}
+
+        {loading && items.length === 0 ? (
+          <ListSkeleton variant="list" count={3} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon="✨"
+            title={COPY.bucketList.emptyTitle}
+            description={COPY.bucketList.emptyDesc}
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {items.map((item) => (
+              <Card key={item.id} variant="surface" className="p-3.5 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => toggleItem(item.id)}
+                  className="flex items-center gap-3 flex-1 text-left min-w-0 min-h-[44px]"
                 >
-                  {item.doneAt && <Check className="h-4 w-4" />}
-                </span>
-                <div className="min-w-0">
-                  <div className={`text-sm truncate font-medium ${item.doneAt ? 'line-through text-white/45' : 'text-white'}`}>
-                    {item.title}
-                  </div>
-                  {item.doneAt && (
-                    <div className="text-[10px] text-emerald-300">
-                      Completed by {item.doneBy} • {item.doneAt}
+                  <span
+                    className={`h-6 w-6 rounded-[8px] border flex items-center justify-center shrink-0 transition-colors ${
+                      item.doneAt
+                        ? 'bg-[var(--semantic-success)] border-transparent text-white'
+                        : 'border-[var(--border-strong)] surface-sunken'
+                    }`}
+                  >
+                    {item.doneAt && <Check className="h-3.5 w-3.5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className={`text-sm truncate font-medium ${
+                        item.doneAt
+                          ? 'line-through text-[var(--text-muted)]'
+                          : 'text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {item.title}
                     </div>
-                  )}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteItem(item.id)}
-                aria-label="Delete"
-                className="min-h-[36px] min-w-[36px] p-2 text-white/40 hover:text-rose-300 transition-colors flex items-center justify-center"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </Card>
-          ))}
-        </div>
-      )}
+                    {item.doneAt && (
+                      <div className="text-[11px] text-[var(--semantic-success)]">
+                        Completed by {item.doneBy} &middot; {item.doneAt}
+                      </div>
+                    )}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteItem(item.id)}
+                  aria-label="Delete"
+                  className="min-h-[44px] min-w-[44px] p-2 rounded-[10px] text-[var(--text-muted)] hover:text-[var(--text-danger)] transition-colors flex items-center justify-center shrink-0"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -25,13 +25,14 @@ export default function BottomNav() {
     <nav
       aria-label="Main navigation"
       style={{ zIndex: 'var(--z-bars)' }}
-      className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--border-subtle)] glass-strong rounded-none"
+      className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 backdrop-blur-md"
     >
       <div className="mx-auto max-w-[480px] h-16 px-2 grid grid-cols-5 items-center pb-[env(safe-area-inset-bottom)] box-content">
         {TABS.map((tab) => {
           const active =
             pathname === tab.path ||
             (tab.path === '/home' && pathname === '/') ||
+            (tab.path === '/chats' && pathname === '/calls') ||
             (tab.path === '/gallery' && pathname === '/memories') ||
             (tab.path === '/us' &&
               (pathname === '/countdowns' ||
@@ -41,7 +42,9 @@ export default function BottomNav() {
                 pathname === '/notes')) ||
             (tab.path === '/more' &&
               (pathname === '/profile' ||
-                pathname === '/settings/security'));
+                pathname === '/settings/security' ||
+                pathname === '/design-lab' ||
+                pathname === '/privacy'));
           const Icon = tab.icon;
 
           return (
@@ -53,12 +56,13 @@ export default function BottomNav() {
                 navigate(tab.path);
               }}
               aria-label={tab.label}
+              aria-current={active ? 'page' : undefined}
               className="relative flex flex-col items-center justify-center h-12 min-w-[44px] rounded-[12px] transition-colors"
             >
               {active && (
                 <motion.span
                   layoutId="nav-active-pill"
-                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute inset-x-1.5 inset-y-1 rounded-[12px] bg-[var(--accent-soft)]"
                 />
               )}

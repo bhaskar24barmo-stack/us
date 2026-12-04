@@ -50,13 +50,13 @@ export default function DesktopSidebar({
   return (
     <aside
       aria-label="Desktop navigation"
-      className="hidden md:flex w-64 lg:w-72 shrink-0 flex-col justify-between p-4 border-r border-[var(--border-subtle)] surface-sunken select-none"
+      className="hidden md:flex w-64 lg:w-72 shrink-0 flex-col justify-between p-4 border-r border-[var(--border-subtle)] bg-[var(--surface-sunken)] select-none"
     >
       <div className="space-y-5">
         {/* Brand Header */}
-        <div className="flex items-center justify-between gap-2 px-2 pt-1">
+        <div className="flex items-center justify-between gap-2 px-1.5 pt-1">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-love-gradient flex items-center justify-center border border-white/20 shrink-0 shadow-sm">
+            <div className="h-9 w-9 rounded-[12px] bg-[var(--accent-primary)] flex items-center justify-center shrink-0 shadow-sm">
               <Heart className="h-4 w-4 text-white fill-white" />
             </div>
             <div className="min-w-0">
@@ -70,12 +70,12 @@ export default function DesktopSidebar({
           </div>
 
           <span
-            className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border border-[var(--border-subtle)] text-[var(--text-muted)]"
+            className="flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
             title={`${partner.display_name} status`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                partner.online ? 'bg-emerald-400' : 'bg-zinc-400'
+                partner.online ? 'bg-[var(--semantic-success)]' : 'bg-[var(--text-muted)]'
               }`}
             />
             {partner.online ? 'Live' : 'Away'}
@@ -87,13 +87,13 @@ export default function DesktopSidebar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl surface-card text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-[12px] surface-card text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors min-h-[44px]"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
               <span>Quick jump...</span>
             </span>
-            <kbd className="text-[10px] font-mono opacity-80 px-1.5 py-0.5 rounded surface-sunken">
+            <kbd className="text-[10px] font-mono opacity-80 px-1.5 py-0.5 rounded-[6px] surface-sunken">
               Ctrl K
             </kbd>
           </button>
@@ -113,7 +113,10 @@ export default function DesktopSidebar({
                   pathname === '/dates' ||
                   pathname === '/notes')) ||
               (item.path === '/more' &&
-                (pathname === '/profile' || pathname === '/settings/security'));
+                (pathname === '/profile' ||
+                  pathname === '/settings/security' ||
+                  pathname === '/design-lab' ||
+                  pathname === '/privacy'));
             const Icon = item.icon;
 
             return (
@@ -121,10 +124,11 @@ export default function DesktopSidebar({
                 key={item.path}
                 type="button"
                 onClick={() => navigate(item.path)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all min-h-[42px] ${
+                aria-current={active ? 'page' : undefined}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[12px] text-[13px] transition-colors min-h-[44px] ${
                   active
-                    ? 'surface-card border border-[var(--border-strong)] text-[var(--text-primary)] font-semibold shadow-sm'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]/60 font-medium'
+                    ? 'bg-[var(--accent-soft)] border border-[var(--accent-primary)]/30 text-[var(--text-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]/70 border border-transparent font-medium'
                 }`}
               >
                 <span className="flex items-center gap-3">
@@ -136,7 +140,7 @@ export default function DesktopSidebar({
                   <span>{item.label}</span>
                 </span>
                 {item.path === '/chats' && unreadChats > 0 && (
-                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-glow text-white text-[11px] font-bold flex items-center justify-center">
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--accent-primary)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {unreadChats}
                   </span>
                 )}

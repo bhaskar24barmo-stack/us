@@ -6,14 +6,14 @@ export interface SkeletonProps {
 export function Skeleton({ className = 'h-4 w-full', rounded = 'default' }: SkeletonProps) {
   const roundedClasses = {
     full: 'rounded-full',
-    card: 'rounded-[24px]',
+    card: 'rounded-[16px]',
     pill: 'rounded-full',
-    default: 'rounded-xl',
+    default: 'rounded-[12px]',
   }[rounded];
 
   return (
     <div
-      className={`shimmer-bg bg-white/5 border border-[var(--glass-border)] ${roundedClasses} ${className}`}
+      className={`shimmer-bg bg-[var(--surface-sunken)] border border-[var(--border-subtle)] ${roundedClasses} ${className}`}
     />
   );
 }

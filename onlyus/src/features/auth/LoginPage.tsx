@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail, UserPlus } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import GoogleMark from '@/components/GoogleMark';
+import { Tabs } from '@/design-system/Tabs';
 import { useAuth } from './authStore';
 import { AuthShell, btnCls, inputCls } from './AuthShell';
 import { useAppStore } from '@/stores/useAppStore';
@@ -74,45 +75,28 @@ export default function LoginPage() {
   return (
     <AuthShell title="ONLYUS" subtitle="Private space for two. Anywhere in the world.">
       <div className="space-y-4">
-        {/* Tab Selector */}
-        <div className="grid grid-cols-3 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => { setAuthTab('signin'); setError(null); setSuccess(null); }}
-            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
-              authTab === 'signin' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
-            }`}
-          >
-            <KeyRound className="h-3.5 w-3.5" /> Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => { setAuthTab('signup'); setError(null); setSuccess(null); }}
-            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
-              authTab === 'signup' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
-            }`}
-          >
-            <UserPlus className="h-3.5 w-3.5" /> Register
-          </button>
-          <button
-            type="button"
-            onClick={() => { setAuthTab('otp'); setError(null); setSuccess(null); }}
-            className={`py-2 rounded-lg flex items-center justify-center gap-1 transition-colors ${
-              authTab === 'otp' ? 'bg-love-gradient text-white font-semibold shadow-glow-pink' : 'text-white/60'
-            }`}
-          >
-            <Mail className="h-3.5 w-3.5" /> Magic Code
-          </button>
-        </div>
+        <Tabs
+          value={authTab}
+          onChange={(next) => {
+            setAuthTab(next);
+            setError(null);
+            setSuccess(null);
+          }}
+          options={[
+            { id: 'signin', label: 'Sign In' },
+            { id: 'signup', label: 'Register' },
+            { id: 'otp', label: 'Magic Code' },
+          ]}
+        />
 
         {error && (
-          <p role="alert" className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-500/30 text-xs text-rose-300">
+          <p role="alert" className="p-3 rounded-[12px] bg-[var(--accent-soft)] border border-[var(--semantic-danger)]/35 text-xs text-[var(--text-danger)]">
             {error}
           </p>
         )}
 
         {success && (
-          <p role="status" className="p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-xs text-emerald-300">
+          <p role="status" className="p-3 rounded-[12px] bg-emerald-500/12 border border-emerald-500/30 text-xs text-[var(--semantic-success)]">
             {success}
           </p>
         )}
@@ -141,7 +125,7 @@ export default function LoginPage() {
             />
             <div className="relative">
               <input
-                className={`${inputCls} pr-10`}
+                className={`${inputCls} pr-11`}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
                 placeholder="Password (min 6 characters)"
@@ -153,7 +137,8 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-[8px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -161,8 +146,8 @@ export default function LoginPage() {
             </div>
 
             {authTab === 'signin' && (
-              <div className="flex items-center justify-end text-[11px]">
-                <Link to="/forgot" className="text-white/60 hover:text-white">
+              <div className="flex items-center justify-end text-xs">
+                <Link to="/forgot" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                   Forgot password?
                 </Link>
               </div>
@@ -213,7 +198,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={handleSendOtp}
-                    className="text-xs text-white/60 hover:text-white underline"
+                    className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline"
                   >
                     Resend Code
                   </button>
@@ -223,11 +208,11 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* ── Google One-Tap Sign In ── */}
-        <div className="relative flex items-center pt-2 pb-1">
-          <div className="flex-grow border-t border-white/10" />
-          <span className="mx-3 flex-shrink text-[11px] text-white/40 uppercase tracking-widest">or continue with</span>
-          <div className="flex-grow border-t border-white/10" />
+        {/* Google One-Tap Sign In */}
+        <div className="relative flex items-center pt-1 pb-0.5">
+          <div className="flex-grow border-t border-[var(--border-subtle)]" />
+          <span className="mx-3 flex-shrink text-[11px] text-[var(--text-muted)] uppercase tracking-wider">or</span>
+          <div className="flex-grow border-t border-[var(--border-subtle)]" />
         </div>
 
         <button
@@ -240,19 +225,18 @@ export default function LoginPage() {
             if (!res.ok) setError(res.error ?? 'Google sign-in failed.');
           }}
           disabled={busy}
-          className="w-full flex items-center justify-center gap-3 py-3 rounded-xl bg-white hover:bg-white/90 text-gray-800 font-medium text-sm transition-all shadow-lg active:scale-[0.98]"
-          style={{ minHeight: '48px' }}
+          className="w-full min-h-[46px] flex items-center justify-center gap-3 py-2.5 rounded-[12px] bg-[var(--surface-card)] border border-[var(--border-strong)] hover:border-[var(--text-muted)] text-[var(--text-primary)] font-semibold text-sm transition-all active:scale-[0.98] disabled:opacity-50"
         >
-          <GoogleMark size={20} />
+          <GoogleMark size={18} />
           {busy ? 'Connecting…' : 'Continue with Google'}
         </button>
 
         {/* Quick Preview Option */}
-        <div className="pt-2 text-center">
+        <div className="pt-1 text-center">
           <button
             type="button"
             onClick={handleDemoLogin}
-            className="text-xs text-white/50 hover:text-white/85 transition-colors mx-auto py-2"
+            className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors mx-auto py-2 min-h-[40px]"
           >
             Continue without account (Local Preview)
           </button>

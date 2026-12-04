@@ -50,41 +50,41 @@ export const DEMO_NOTIFICATIONS: AppNotification[] = [];
 
 export const STICKER_CATALOG: StickerItem[] = [
   // Love (3)
-  { id: 'stk-love-1', category: 'Love', label: 'Forever Yours', emoji: '💖', gradient: 'from-pink-500 to-violet-600', animation: 'pulse' },
-  { id: 'stk-love-2', category: 'Love', label: 'Love Letter', emoji: '💌', gradient: 'from-rose-500 to-fuchsia-600', animation: 'float' },
-  { id: 'stk-love-3', category: 'Love', label: 'Infinity Us', emoji: '♾️', gradient: 'from-pink-400 to-purple-600', animation: 'spin' },
+  { id: 'stk-love-1', category: 'Love', label: 'Forever Yours', emoji: '💖', gradient: 'from-rose-500 to-rose-700', animation: 'pulse' },
+  { id: 'stk-love-2', category: 'Love', label: 'Love Letter', emoji: '💌', gradient: 'from-rose-500 to-amber-600', animation: 'float' },
+  { id: 'stk-love-3', category: 'Love', label: 'Infinity Us', emoji: '♾️', gradient: 'from-rose-400 to-rose-600', animation: 'spin' },
   // Cute (3)
-  { id: 'stk-cute-1', category: 'Cute', label: 'Puppy Eyes', emoji: '🥹', gradient: 'from-amber-400 to-pink-500', animation: 'bounce' },
-  { id: 'stk-cute-2', category: 'Cute', label: 'Starry Us', emoji: '🧸', gradient: 'from-violet-500 to-pink-400', animation: 'wiggle' },
-  { id: 'stk-cute-3', category: 'Cute', label: 'Butterfly', emoji: '🦋', gradient: 'from-sky-400 to-violet-500', animation: 'float' },
+  { id: 'stk-cute-1', category: 'Cute', label: 'Puppy Eyes', emoji: '🥹', gradient: 'from-amber-400 to-rose-500', animation: 'spring' },
+  { id: 'stk-cute-2', category: 'Cute', label: 'Starry Us', emoji: '🧸', gradient: 'from-amber-500 to-rose-400', animation: 'wiggle' },
+  { id: 'stk-cute-3', category: 'Cute', label: 'Butterfly', emoji: '🦋', gradient: 'from-sky-500 to-teal-600', animation: 'float' },
   // Funny (3)
-  { id: 'stk-funny-1', category: 'Funny', label: 'Drama Queen', emoji: '🤪', gradient: 'from-fuchsia-500 to-indigo-500', animation: 'wiggle' },
-  { id: 'stk-funny-2', category: 'Funny', label: 'Snack Tax', emoji: '🍟', gradient: 'from-orange-400 to-rose-500', animation: 'bounce' },
-  { id: 'stk-funny-3', category: 'Funny', label: 'Side Eye', emoji: '👀', gradient: 'from-teal-400 to-indigo-500', animation: 'wiggle' },
+  { id: 'stk-funny-1', category: 'Funny', label: 'Drama Queen', emoji: '🤪', gradient: 'from-rose-500 to-amber-500', animation: 'wiggle' },
+  { id: 'stk-funny-2', category: 'Funny', label: 'Snack Tax', emoji: '🍟', gradient: 'from-amber-400 to-rose-500', animation: 'spring' },
+  { id: 'stk-funny-3', category: 'Funny', label: 'Side Eye', emoji: '👀', gradient: 'from-teal-500 to-sky-600', animation: 'wiggle' },
   // Romantic (3)
-  { id: 'stk-rom-1', category: 'Romantic', label: 'Moonlight', emoji: '🌙', gradient: 'from-indigo-600 to-purple-500', animation: 'float' },
-  { id: 'stk-rom-2', category: 'Romantic', label: 'Midnight Rose', emoji: '🌹', gradient: 'from-rose-600 to-purple-700', animation: 'pulse' },
-  { id: 'stk-rom-3', category: 'Romantic', label: 'Champagne', emoji: '🥂', gradient: 'from-amber-500 to-rose-600', animation: 'bounce' },
+  { id: 'stk-rom-1', category: 'Romantic', label: 'Moonlight', emoji: '🌙', gradient: 'from-slate-700 to-slate-900', animation: 'float' },
+  { id: 'stk-rom-2', category: 'Romantic', label: 'Midnight Rose', emoji: '🌹', gradient: 'from-rose-600 to-rose-900', animation: 'pulse' },
+  { id: 'stk-rom-3', category: 'Romantic', label: 'Champagne', emoji: '🥂', gradient: 'from-amber-500 to-rose-600', animation: 'spring' },
   // Good morning (3)
   { id: 'stk-gm-1', category: 'Good morning', label: 'Morning Sunshine', emoji: '☀️', gradient: 'from-amber-400 to-rose-400', animation: 'spin' },
-  { id: 'stk-gm-2', category: 'Good morning', label: 'Coffee Date', emoji: '☕', gradient: 'from-amber-500 to-pink-500', animation: 'float' },
-  { id: 'stk-gm-3', category: 'Good morning', label: 'Rise & Shine', emoji: '🌅', gradient: 'from-orange-400 to-pink-500', animation: 'pulse' },
+  { id: 'stk-gm-2', category: 'Good morning', label: 'Coffee Date', emoji: '☕', gradient: 'from-amber-600 to-stone-700', animation: 'float' },
+  { id: 'stk-gm-3', category: 'Good morning', label: 'Rise & Shine', emoji: '🌅', gradient: 'from-orange-400 to-rose-500', animation: 'pulse' },
   // Good night (3)
-  { id: 'stk-gn-1', category: 'Good night', label: 'Sweet Dreams', emoji: '✨', gradient: 'from-violet-600 to-indigo-800', animation: 'pulse' },
-  { id: 'stk-gn-2', category: 'Good night', label: 'Sleepy Cloud', emoji: '💤', gradient: 'from-purple-500 to-pink-600', animation: 'float' },
-  { id: 'stk-gn-3', category: 'Good night', label: 'Night Stars', emoji: '🌌', gradient: 'from-indigo-700 to-violet-600', animation: 'float' },
+  { id: 'stk-gn-1', category: 'Good night', label: 'Sweet Dreams', emoji: '✨', gradient: 'from-slate-800 to-sky-900', animation: 'pulse' },
+  { id: 'stk-gn-2', category: 'Good night', label: 'Sleepy Cloud', emoji: '💤', gradient: 'from-sky-700 to-slate-800', animation: 'float' },
+  { id: 'stk-gn-3', category: 'Good night', label: 'Night Stars', emoji: '🌌', gradient: 'from-slate-900 to-teal-900', animation: 'float' },
   // Hugs (3)
-  { id: 'stk-hug-1', category: 'Hugs', label: 'Big Squeeze', emoji: '🫂', gradient: 'from-pink-500 to-purple-600', animation: 'bounce' },
-  { id: 'stk-hug-2', category: 'Hugs', label: 'Cozy Blanket', emoji: '🧣', gradient: 'from-rose-400 to-violet-500', animation: 'wiggle' },
-  { id: 'stk-hug-3', category: 'Hugs', label: 'Warm Cocoa', emoji: '🍫', gradient: 'from-amber-600 to-rose-500', animation: 'float' },
+  { id: 'stk-hug-1', category: 'Hugs', label: 'Big Squeeze', emoji: '🫂', gradient: 'from-rose-500 to-amber-600', animation: 'spring' },
+  { id: 'stk-hug-2', category: 'Hugs', label: 'Cozy Blanket', emoji: '🧣', gradient: 'from-rose-400 to-rose-600', animation: 'wiggle' },
+  { id: 'stk-hug-3', category: 'Hugs', label: 'Warm Cocoa', emoji: '🍫', gradient: 'from-amber-700 to-rose-700', animation: 'float' },
   // Kisses (3)
-  { id: 'stk-kiss-1', category: 'Kisses', label: 'Blowing Kiss', emoji: '😘', gradient: 'from-pink-500 to-rose-600', animation: 'pulse' },
-  { id: 'stk-kiss-2', category: 'Kisses', label: 'Lipstick Mark', emoji: '💋', gradient: 'from-red-500 to-pink-500', animation: 'bounce' },
-  { id: 'stk-kiss-3', category: 'Kisses', label: 'Smooch Cloud', emoji: '😚', gradient: 'from-rose-400 to-fuchsia-600', animation: 'wiggle' },
+  { id: 'stk-kiss-1', category: 'Kisses', label: 'Blowing Kiss', emoji: '😘', gradient: 'from-rose-500 to-rose-600', animation: 'pulse' },
+  { id: 'stk-kiss-2', category: 'Kisses', label: 'Lipstick Mark', emoji: '💋', gradient: 'from-red-500 to-rose-600', animation: 'spring' },
+  { id: 'stk-kiss-3', category: 'Kisses', label: 'Smooch Cloud', emoji: '😚', gradient: 'from-rose-400 to-amber-500', animation: 'wiggle' },
   // Hearts (3)
-  { id: 'stk-hrt-1', category: 'Hearts', label: 'Neon Heart', emoji: '💗', gradient: 'from-pink-400 to-fuchsia-600', animation: 'pulse' },
-  { id: 'stk-hrt-2', category: 'Hearts', label: 'Sparkle Heart', emoji: '💘', gradient: 'from-rose-500 to-violet-500', animation: 'float' },
-  { id: 'stk-hrt-3', category: 'Hearts', label: 'Growing Heart', emoji: '💓', gradient: 'from-pink-500 to-red-500', animation: 'pulse' },
+  { id: 'stk-hrt-1', category: 'Hearts', label: 'Crimson Heart', emoji: '💗', gradient: 'from-rose-400 to-rose-600', animation: 'pulse' },
+  { id: 'stk-hrt-2', category: 'Hearts', label: 'Sparkle Heart', emoji: '💘', gradient: 'from-rose-500 to-amber-500', animation: 'float' },
+  { id: 'stk-hrt-3', category: 'Hearts', label: 'Growing Heart', emoji: '💓', gradient: 'from-rose-500 to-red-600', animation: 'pulse' },
 ];
 
 export const GIF_CATALOG = [

@@ -39,7 +39,7 @@ const QUICK_EMOJIS = [
 
 export function StickerCard({ sticker, size = 'md' }: { sticker: StickerItem; size?: 'sm' | 'md' | 'lg' }) {
   const anim =
-    sticker.animation === 'bounce'
+    sticker.animation === 'spring'
       ? { y: [0, -6, 0] }
       : sticker.animation === 'pulse'
       ? { scale: [1, 1.12, 1] }
@@ -56,7 +56,7 @@ export function StickerCard({ sticker, size = 'md' }: { sticker: StickerItem; si
     <motion.div
       animate={anim}
       transition={{ duration: sticker.animation === 'spin' ? 6 : 2.4, repeat: Infinity, ease: 'easeInOut' }}
-      className={`${dims} rounded-2xl bg-gradient-to-br ${sticker.gradient} flex items-center justify-center shadow-glow-pink border border-white/20 select-none`}
+      className={`${dims} rounded-[16px] bg-gradient-to-br ${sticker.gradient} flex items-center justify-center shadow-[var(--card-shadow)] border border-[var(--border-strong)] select-none`}
     >
       <RealEmoji emoji={sticker.emoji} size={emojiPx} />
     </motion.div>

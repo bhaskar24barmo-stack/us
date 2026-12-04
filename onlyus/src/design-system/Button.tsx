@@ -22,23 +22,23 @@ export function Button({
   ...props
 }: ButtonProps) {
   const baseClasses =
-    'inline-flex items-center justify-center font-semibold transition-colors select-none focus:outline-none focus:ring-2 focus:ring-rose-500/50 disabled:opacity-50 disabled:pointer-events-none';
+    'inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:pointer-events-none';
 
   const sizeClasses = {
-    sm: 'text-xs px-4 py-2 rounded-full min-h-[44px] min-w-[44px]',
-    md: 'text-sm px-5 py-2.5 rounded-full min-h-[44px] min-w-[44px]',
-    lg: 'text-base px-6 py-3.5 rounded-full min-h-[50px] min-w-[50px]',
+    sm: 'text-xs px-3.5 py-2 rounded-[12px] min-h-[44px] min-w-[44px]',
+    md: 'text-sm px-4 py-2.5 rounded-[12px] min-h-[44px] min-w-[44px]',
+    lg: 'text-[15px] px-5 py-3 rounded-[12px] min-h-[48px] min-w-[48px]',
   }[size];
 
   const variantClasses = {
     primary:
-      'bg-love-gradient text-white shadow-glow-pink hover:brightness-105 active:brightness-95',
+      'bg-[var(--accent-primary)] text-white shadow-sm hover:brightness-110 active:brightness-95',
     secondary:
-      'glass hover:bg-white/10 active:bg-white/15 text-[var(--text-primary)] border border-[var(--glass-border)]',
+      'bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent-primary)]/40',
     ghost:
-      'bg-transparent hover:bg-white/5 active:bg-white/10 text-[var(--text-primary)] opacity-85 hover:opacity-100',
+      'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-sunken)]',
     danger:
-      'bg-rose-500/15 text-[var(--text-danger)] border border-rose-500/35 hover:bg-rose-500/25',
+      'bg-[var(--accent-soft)] text-[var(--text-danger)] border border-[var(--semantic-danger)]/35 hover:brightness-110',
   }[variant];
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -51,8 +51,8 @@ export function Button({
 
   return (
     <motion.button
-      whileTap={{ scale: disabled || loading ? 1 : 0.96 }}
-      transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+      whileTap={{ scale: disabled || loading ? 1 : 0.97 }}
+      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       disabled={disabled || loading}
       onClick={handleClick}
       className={`${baseClasses} ${sizeClasses} ${variantClasses} ${className}`}
