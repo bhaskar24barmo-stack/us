@@ -1,5 +1,10 @@
 # ONLYUS Design System Changelog
 
+## App v1.2.0
+- Eliminated auth/realtime sync loops, added instant WebSocket + direct database delivery, and fixed photo upload/download/retry across Chat, Camera, Gallery, Snap Viewer, and Home.
+- Upgraded voice notes to Opus-first with live mic level metering and added pre-warmed audio unlock + WebRTC P2P fallback alongside LiveKit HD calls.
+- Added Android scoped storage & media permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`) and multi-target native file saving (`Documents/ONLYUS` -> `Download/ONLYUS` -> system Share).
+
 ## App v1.1.0
 - Responsive laptop/desktop split layouts across onboarding (`/welcome`, `/login`, `/setup`, `/pair`, `/permissions`), Home, Us Hub, Calls, Profile, and More.
 - Partner pairing Edge Functions (`pair-create`, `pair-join`, `livekit-token`, `delete-account`) upgraded with full CORS preflight support, solo-room cleanup, and database unlink sync.

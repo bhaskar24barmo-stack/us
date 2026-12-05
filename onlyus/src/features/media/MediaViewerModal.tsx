@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookmarkPlus, ChevronLeft, ChevronRight, Download, Heart, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookmarkPlus, ChevronLeft, ChevronRight, Download, Heart, ImageOff, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import RealEmoji from '@/components/RealEmoji';
 import { downloadMediaToDevice, getSignedMediaUrl } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
@@ -21,6 +21,8 @@ export default function MediaViewerModal() {
   } = useAppStore();
 
   const [zoom, setZoom] = useState(1);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
 
   const mediaMessages = useMemo(
     () => messages.filter((m) => !m.deleted_at && m.media && (m.kind === 'image' || m.kind === 'video')),
@@ -188,21 +190,35 @@ export default function MediaViewerModal() {
           )}
 
           {current.kind === 'image' ? (
-            <motion.img
-              key={current.id}
-              src={current.media.url}
-              alt={current.media.caption || 'Media'}
-              animate={{ scale: zoom }}
-              onDoubleClick={() => setZoom((z) => (z === 1 ? 1.8 : 1))}
-              onError={() => {
-                if (current.media?.storage_path) {
-                  void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
-                    if (fresh) patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
-                  });
-                }
-              }}
-              className="max-h-[74vh] max-w-full rounded-2xl object-contain cursor-zoom-in select-none"
-            />
+            brokenIds[current.id] ? (
+              <div className="flex flex-col items-center gap-2 text-white/70 text-sm">
+                <ImageOff className="h-8 w-8" />
+                <span>Photo unavailable offline or removed</span>
+              </div>
+            ) : (
+              <motion.img
+                key={current.id}
+                src={current.media.url}
+                alt={current.media.caption || 'Media'}
+                animate={{ scale: zoom }}
+                onDoubleClick={() => setZoom((z) => (z === 1 ? 1.8 : 1))}
+                onError={() => {
+                  if (current.media?.storage_path && !attemptedRefreshRef.current.has(current.id)) {
+                    attemptedRefreshRef.current.add(current.id);
+                    void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
+                      if (fresh) {
+                        patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
+                      } else {
+                        setBrokenIds((prev) => ({ ...prev, [current.id]: true }));
+                      }
+                    });
+                  } else {
+                    setBrokenIds((prev) => ({ ...prev, [current.id]: true }));
+                  }
+                }}
+                className="max-h-[74vh] max-w-full rounded-2xl object-contain cursor-zoom-in select-none"
+              />
+            )
           ) : (
             <video
               key={current.id}
@@ -210,7 +226,8 @@ export default function MediaViewerModal() {
               controls
               autoPlay
               onError={() => {
-                if (current.media?.storage_path) {
+                if (current.media?.storage_path && !attemptedRefreshRef.current.has(current.id)) {
+                  attemptedRefreshRef.current.add(current.id);
                   void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
                     if (fresh) patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
                   });

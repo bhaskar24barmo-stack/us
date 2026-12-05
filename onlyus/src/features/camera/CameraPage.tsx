@@ -19,7 +19,12 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEFAULT_ACCENT_COLOR, DRAW_PALETTE } from '@/design-system/tokens';
-import { uploadPrivateMedia } from '@/services/mediaStorage';
+import {
+  clearPendingMediaBlob,
+  detectChatMediaKind,
+  registerPendingMediaBlob,
+  uploadPrivateMedia,
+} from '@/services/mediaStorage';
 import { enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
 import { generateMessageUuid, sendOutboxMessageToSupabase } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
@@ -36,7 +41,7 @@ const FILTERS = [
 
 export default function CameraPage() {
   const navigate = useNavigate();
-  const { sendMessage, patchMessageMedia, addMemory, currentUserRole, conversationId, profiles } = useAppStore();
+  const { sendMessage, patchMessageMedia, addMemory, pushNotification, currentUserRole, conversationId, profiles } = useAppStore();
   const role = currentUserRole ?? 'me';
   const me = profiles[role];
 
@@ -141,12 +146,12 @@ export default function CameraPage() {
 
   function capturePhoto() {
     const video = videoRef.current;
-    if (!video || camStatus !== 'ready') return;
+    if (!video || camStatus !== 'ready' || video.videoWidth === 0 || video.videoHeight === 0) return;
     setShutterFlash(true);
     setTimeout(() => setShutterFlash(false), 180);
 
-    const vw = video.videoWidth || 720;
-    const vh = video.videoHeight || 1280;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
     const canvas = document.createElement('canvas');
     canvas.width = vw;
     canvas.height = vh;
@@ -194,9 +199,15 @@ export default function CameraPage() {
   function handleGalleryUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const kind = detectChatMediaKind(file);
+    if (!kind) {
+      pushNotification('photo', 'Unsupported file', 'Choose a valid photo or video.');
+      e.target.value = '';
+      return;
+    }
     const url = URL.createObjectURL(file);
     setPreview({
-      type: file.type.startsWith('video/') ? 'video' : 'image',
+      type: kind,
       url,
       isObjectUrl: true,
     });
@@ -275,11 +286,13 @@ export default function CameraPage() {
           img.src = preview.url;
         });
         const swap = rotation % 180 !== 0;
-        const baseW = swap ? img.height : img.width;
-        const baseH = swap ? img.width : img.height;
-        const size = squareCrop ? Math.min(baseW, baseH) : 0;
-        const outW = squareCrop ? size : baseW;
-        const outH = squareCrop ? size : baseH;
+        const rawW = swap ? img.height : img.width;
+        const rawH = swap ? img.width : img.height;
+        const cropW = squareCrop ? Math.min(rawW, rawH) : rawW;
+        const cropH = squareCrop ? Math.min(rawW, rawH) : rawH;
+        const scale = Math.min(1, 2048 / Math.max(cropW, cropH));
+        const outW = Math.max(1, Math.round(cropW * scale));
+        const outH = Math.max(1, Math.round(cropH * scale));
         const c = document.createElement('canvas');
         c.width = outW;
         c.height = outH;
@@ -289,6 +302,7 @@ export default function CameraPage() {
           ctx.save();
           ctx.translate(outW / 2, outH / 2);
           ctx.rotate((rotation * Math.PI) / 180);
+          ctx.scale(scale, scale);
           ctx.drawImage(img, -img.width / 2, -img.height / 2);
           ctx.restore();
           ctx.filter = 'none';
@@ -332,6 +346,7 @@ export default function CameraPage() {
 
     if (uploadBlob && UUID_RE.test(conversationId)) {
       const blobToUpload = uploadBlob;
+      registerPendingMediaBlob(clientId, blobToUpload);
       const memoryNote = caption.trim() || 'Shot with ONLYUS Camera';
       const memoryTitle = caption.trim() || 'Captured Moment';
       void (async () => {
@@ -348,13 +363,16 @@ export default function CameraPage() {
               status: 'failed',
               lastError: res.error,
             });
+            pushNotification('photo', 'Snap upload failed', res.error, '/chats');
             return;
           }
+          clearPendingMediaBlob(clientId);
           patchMessageMedia(clientId, {
             url: res.signedUrl,
             storage_path: res.storagePath,
             isObjectUrl: false,
             status: 'sent',
+            lastError: undefined,
           });
           await enqueueOutbox({
             client_id: clientId,
@@ -389,19 +407,39 @@ export default function CameraPage() {
               storage_path: res.storagePath,
               favorite: true,
             });
+            pushNotification('photo', 'Saved to Memories', 'Snap added to your shared gallery.');
           }
         } catch (err) {
           console.warn('Camera snap upload failed:', err);
+          patchMessageMedia(clientId, {
+            url: finalUrl,
+            isObjectUrl: finalIsObject,
+            status: 'failed',
+            lastError: 'Upload failed',
+          });
+          pushNotification('photo', 'Snap upload failed', 'Tap Failed in chat to retry.', '/chats');
         }
       })();
     } else if (saveToMemories && preview.type === 'image') {
-      addMemory({
-        title: caption.trim() || 'Captured Moment',
-        date: new Date().toISOString().slice(0, 10),
-        note: caption.trim() || 'Shot with ONLYUS Camera',
-        image_url: finalUrl,
-        favorite: true,
-      });
+      const saveLocal = async () => {
+        let persistentUrl = finalUrl;
+        if (uploadBlob && finalUrl.startsWith('blob:')) {
+          persistentUrl = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || finalUrl));
+            reader.onerror = () => resolve(finalUrl);
+            reader.readAsDataURL(uploadBlob);
+          });
+        }
+        addMemory({
+          title: caption.trim() || 'Captured Moment',
+          date: new Date().toISOString().slice(0, 10),
+          note: caption.trim() || 'Shot with ONLYUS Camera',
+          image_url: persistentUrl,
+          favorite: true,
+        });
+      };
+      void saveLocal();
     }
 
     setPreview(null);

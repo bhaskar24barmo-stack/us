@@ -228,15 +228,15 @@ export async function invokeMessageInteraction(
   return mapRowToMessage(row as Record<string, unknown>);
 }
 
-export async function fetchSharedMemoriesRemote(conversationId: string): Promise<MemoryItem[]> {
-  if (!supabase || !UUID_RE.test(conversationId) || !(await hasAuthenticatedSession())) return [];
+export async function fetchSharedMemoriesRemote(conversationId: string): Promise<MemoryItem[] | null> {
+  if (!supabase || !UUID_RE.test(conversationId) || !(await hasAuthenticatedSession())) return null;
   const { data, error } = await supabase
     .from('shared_memories')
     .select('*')
     .eq('conversation_id', conversationId)
     .order('memory_date', { ascending: false })
     .order('created_at', { ascending: false });
-  if (error || !data) return [];
+  if (error || !data) return null;
 
   const rows = data as Array<Record<string, unknown>>;
   const paths = rows.map((r) => r.image_path as string | null).filter((p): p is string => Boolean(p));

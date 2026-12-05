@@ -74,7 +74,7 @@ jobs:
       - name: Package APK & SHA-256 checksum
         run: |
           mkdir -p dist-apk
-          TAG=${GITHUB_REF_NAME:-v1.1.0}
+          TAG=${GITHUB_REF_NAME:-v1.2.0}
           APK_FILE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_FILE" ]; then
             echo "No APK found in build outputs!"

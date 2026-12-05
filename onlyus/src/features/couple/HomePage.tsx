@@ -15,7 +15,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AvatarBubble from '@/components/AvatarBubble';
 import AvatarStudioModal from '@/components/AvatarStudioModal';
@@ -33,6 +33,7 @@ import { Preferences } from '@capacitor/preferences';
 import { t } from '@/lib/i18n';
 import { daysTogetherCount, getNextMilestone } from '@/lib/dates';
 import { promptOfTheDay } from '@/lib/prompts';
+import { getSignedMediaUrl } from '@/services/mediaStorage';
 import { supabase } from '@/lib/supabase';
 import { UUID_RE } from '@/services/connectionEngine';
 import { fetchPartnerBatteryStatus, publishMyBatteryStatus } from '@/services/deviceCare';
@@ -209,15 +210,34 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
     [messages, me.id]
   );
 
-  const latestPhoto = useMemo(
-    () =>
-      [...messages]
-        .reverse()
-        .find((m) => !m.deleted_at && m.media && m.kind === 'image')?.media?.url ??
-      world.memories[0]?.image_url ??
-      null,
-    [messages, world.memories]
-  );
+  const latestPhotoItem = useMemo(() => {
+    const latestChatMsg = [...messages]
+      .reverse()
+      .find((m) => !m.deleted_at && m.media && m.kind === 'image');
+    if (latestChatMsg?.media?.url) {
+      return {
+        key: latestChatMsg.id,
+        url: latestChatMsg.media.url,
+        storagePath: latestChatMsg.media.storage_path ?? null,
+      };
+    }
+    const latestMem = world.memories[0];
+    if (latestMem?.image_url) {
+      return {
+        key: latestMem.id,
+        url: latestMem.image_url,
+        storagePath: latestMem.storage_path ?? null,
+      };
+    }
+    return null;
+  }, [messages, world.memories]);
+
+  const [refreshedLatestPhoto, setRefreshedLatestPhoto] = useState<{ key: string; url: string } | null>(null);
+  const attemptedPhotoRefreshRef = useRef<Set<string>>(new Set());
+  const latestPhoto =
+    (latestPhotoItem && refreshedLatestPhoto?.key === latestPhotoItem.key ? refreshedLatestPhoto.url : null) ??
+    latestPhotoItem?.url ??
+    null;
 
   const [missingBurstKey, setMissingBurstKey] = useState(0);
 
@@ -554,7 +574,22 @@ export default function HomePage({ onOpenNotifications }: { onOpenNotifications?
                 className="surface-card rounded-[16px] overflow-hidden cursor-pointer hover:border-[var(--border-strong)] transition-colors"
               >
                 <div className="h-44 w-full relative">
-                  <img src={latestPhoto} alt="Recent memory" className="h-full w-full object-cover" />
+                  <img
+                    src={latestPhoto}
+                    alt="Recent memory"
+                    onError={() => {
+                      if (
+                        latestPhotoItem?.storagePath &&
+                        !attemptedPhotoRefreshRef.current.has(latestPhotoItem.key)
+                      ) {
+                        attemptedPhotoRefreshRef.current.add(latestPhotoItem.key);
+                        void getSignedMediaUrl(latestPhotoItem.storagePath, true).then((fresh) => {
+                          if (fresh) setRefreshedLatestPhoto({ key: latestPhotoItem.key, url: fresh });
+                        });
+                      }
+                    }}
+                    className="h-full w-full object-cover"
+                  />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-4">
                     <div className="text-left">
                       <div className="text-xs font-medium text-white/80">

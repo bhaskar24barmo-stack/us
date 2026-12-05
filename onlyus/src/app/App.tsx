@@ -19,6 +19,7 @@ import MediaViewerModal from '@/features/media/MediaViewerModal';
 import NotificationCenter, { ToastStack } from '@/features/notifications/NotificationCenter';
 import { subscribeCallSignals } from '@/services/callSignaling';
 import { hydrateSingleMessageMedia, mapRowToMessage } from '@/services/chatSync';
+import { getSignedMediaUrl } from '@/services/mediaStorage';
 import { subscribeConnectionRealtime, UUID_RE } from '@/services/connectionEngine';
 import { subscribePairHandshake } from '@/services/pairingFlow';
 import {
@@ -379,14 +380,23 @@ export default function App() {
             favorite: Boolean(row.is_favorite),
             created_by: String(row.author_id || ''),
           };
-          const cur = useAppStore.getState().world;
-          const exists = cur.memories.some((m) => m.id === item.id);
-          if (exists) {
-            useAppStore.getState().updateWorld({
-              memories: cur.memories.map((m) => (m.id === item.id ? { ...m, ...item, image_url: m.image_url || item.image_url } : m)),
+          const applyMemoryUpdate = (resolvedUrl: string) => {
+            const finalItem = { ...item, image_url: resolvedUrl || item.image_url };
+            const cur = useAppStore.getState().world;
+            const exists = cur.memories.some((m) => m.id === finalItem.id);
+            const nextMemories = exists
+              ? cur.memories.map((m) =>
+                  m.id === finalItem.id ? { ...m, ...finalItem, image_url: finalItem.image_url || m.image_url } : m
+                )
+              : [finalItem, ...cur.memories].sort((a, b) => b.date.localeCompare(a.date));
+            useAppStore.getState().updateWorld({ memories: nextMemories });
+          };
+          if (item.storage_path) {
+            void getSignedMediaUrl(item.storage_path).then((signed) => {
+              applyMemoryUpdate(signed || item.image_url);
             });
           } else {
-            void useAppStore.getState().syncRemoteMessages();
+            applyMemoryUpdate(item.image_url);
           }
         }
       )

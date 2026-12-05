@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkPlus, Heart, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import RealEmoji from '@/components/RealEmoji';
 import { getSignedMediaUrl } from '@/services/mediaStorage';
 import type { Message } from '@/types/models';
@@ -25,6 +25,7 @@ export default function SnapViewModal({
   const [secondsLeft, setSecondsLeft] = useState(10);
   const [heartAnim, setHeartAnim] = useState(false);
   const [refreshedOverride, setRefreshedOverride] = useState<{ id: string; url: string } | null>(null);
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
   const mediaUrl =
     (snap && refreshedOverride?.id === snap.id ? refreshedOverride.url : '') || snap?.media?.url || '';
 
@@ -127,7 +128,8 @@ export default function SnapViewModal({
             <video
               src={mediaUrl}
               onError={() => {
-                if (snap.media?.storage_path) {
+                if (snap.media?.storage_path && !attemptedRefreshRef.current.has(snap.id)) {
+                  attemptedRefreshRef.current.add(snap.id);
                   void getSignedMediaUrl(snap.media.storage_path, true).then((fresh) => {
                     if (fresh) setRefreshedOverride({ id: snap.id, url: fresh });
                   });
@@ -142,7 +144,8 @@ export default function SnapViewModal({
             <img
               src={mediaUrl}
               onError={() => {
-                if (snap.media?.storage_path) {
+                if (snap.media?.storage_path && !attemptedRefreshRef.current.has(snap.id)) {
+                  attemptedRefreshRef.current.add(snap.id);
                   void getSignedMediaUrl(snap.media.storage_path, true).then((fresh) => {
                     if (fresh) setRefreshedOverride({ id: snap.id, url: fresh });
                   });

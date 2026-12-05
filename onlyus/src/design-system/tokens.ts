@@ -3,7 +3,7 @@
  * Structured design parameters ensuring warm, calm, intimate visual hierarchy.
  */
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const DESIGN_VERSION = '2.0.0';
 
 export const DEFAULT_ACCENT_COLOR = '#e11d48';

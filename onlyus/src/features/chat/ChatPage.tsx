@@ -39,7 +39,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CONVERSATION_ID, STICKER_CATALOG } from '@/data/demoData';
-import { getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
+import {
+  clearPendingMediaBlob,
+  detectChatMediaKind,
+  getSignedMediaUrl,
+  registerPendingMediaBlob,
+  uploadPrivateMedia,
+} from '@/services/mediaStorage';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import AvatarBubble from '@/components/AvatarBubble';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
@@ -128,6 +134,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     startCall,
     syncRemoteMessages,
     retryOutboxMessage,
+    pushNotification,
     world,
   } = useAppStore();
 
@@ -171,6 +178,8 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const [livePartnerTyping, setLivePartnerTyping] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [dragOver, setDragOver] = useState(false);
+  const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
 
   const presenceRef = useRef<OpenPresenceClient | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -360,6 +369,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       setPickerOpen(false);
 
       // Asynchronous background upload to Supabase Storage & Database
+      registerPendingMediaBlob(clientId, attach.file);
       void (async () => {
         try {
           const res = await uploadPrivateMedia({
@@ -376,10 +386,12 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 status: 'failed',
                 lastError: res.error,
               });
+              pushNotification('photo', 'Photo upload failed', res.error, '/chats');
               return;
             }
           }
 
+          clearPendingMediaBlob(clientId);
           const permanentUrl = 'signedUrl' in res ? res.signedUrl : attach.url;
           const storagePath = 'storagePath' in res ? res.storagePath : undefined;
 
@@ -387,6 +399,21 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             url: permanentUrl,
             storage_path: storagePath,
             isObjectUrl: !('signedUrl' in res),
+            status: 'sent',
+            lastError: undefined,
+          });
+
+          const finalizedMedia = {
+            id: mediaId,
+            type: attach.type,
+            url: permanentUrl,
+            ...(storagePath ? { storage_path: storagePath } : {}),
+            caption: trimmed || attach.name,
+            isObjectUrl: !('signedUrl' in res),
+          };
+          presenceRef.current?.broadcastMessage({
+            ...created,
+            media: finalizedMedia,
             status: 'sent',
           });
 
@@ -421,6 +448,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             status: 'failed',
             lastError: 'Upload failed',
           });
+          pushNotification('photo', 'Photo upload failed', 'Tap Failed on the photo to retry.', '/chats');
         }
       })();
 
@@ -450,11 +478,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   }
 
   function attachMediaFile(file: File) {
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) return;
+    const kind = detectChatMediaKind(file);
+    if (!kind) {
+      pushNotification('photo', 'Unsupported file', 'Please choose a photo (JPG, PNG, WebP, HEIC, GIF) or video (MP4, MOV, WebM).');
+      return;
+    }
     if (pendingAttachment) URL.revokeObjectURL(pendingAttachment.url);
     const url = URL.createObjectURL(file);
-    const isVideo = file.type.startsWith('video/');
-    setPendingAttachment({ file, url, type: isVideo ? 'video' : 'image', name: file.name || 'Dropped media' });
+    setPendingAttachment({ file, url, type: kind, name: file.name || 'Dropped media' });
   }
 
   function handleFileAttach(e: React.ChangeEvent<HTMLInputElement>) {
@@ -921,25 +952,38 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                               </div>
                             )}
                             {msg.kind === 'image' ? (
-                              <img
-                                src={msg.media.url}
-                                alt={msg.media.caption || 'Shared photo'}
-                                onError={() => {
-                                  if (msg.media?.storage_path) {
-                                    void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
-                                      if (fresh) {
-                                        patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
-                                      }
-                                    });
-                                  }
-                                }}
-                                className="max-h-60 w-full object-cover"
-                              />
+                              failedMediaIds[msg.id] ? (
+                                <div className="h-36 w-52 flex flex-col items-center justify-center gap-1 bg-black/25 text-xs text-[var(--text-muted)] px-3 text-center">
+                                  <ImagePlus className="h-5 w-5 opacity-60" />
+                                  <span>Photo unavailable</span>
+                                </div>
+                              ) : (
+                                <img
+                                  src={msg.media.url}
+                                  alt={msg.media.caption || 'Shared photo'}
+                                  onError={() => {
+                                    if (msg.media?.storage_path && !attemptedRefreshRef.current.has(msg.id)) {
+                                      attemptedRefreshRef.current.add(msg.id);
+                                      void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
+                                        if (fresh) {
+                                          patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
+                                        } else {
+                                          setFailedMediaIds((prev) => ({ ...prev, [msg.id]: true }));
+                                        }
+                                      });
+                                    } else {
+                                      setFailedMediaIds((prev) => ({ ...prev, [msg.id]: true }));
+                                    }
+                                  }}
+                                  className="max-h-60 w-full object-cover"
+                                />
+                              )
                             ) : (
                               <video
                                 src={msg.media.url}
                                 onError={() => {
-                                  if (msg.media?.storage_path) {
+                                  if (msg.media?.storage_path && !attemptedRefreshRef.current.has(msg.id)) {
+                                    attemptedRefreshRef.current.add(msg.id);
                                     void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
                                       if (fresh) {
                                         patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
@@ -1221,13 +1265,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                         <button
                           onClick={() => {
                             addMemory({
-                              title: msg.body || 'Chat Snapshot',
+                              title: msg.body || msg.media?.caption || 'Chat Snapshot',
                               date: new Date().toISOString().slice(0, 10),
                               note: 'Saved from private chat',
                               image_url: msg.media!.url,
                               storage_path: msg.media!.storage_path,
                               favorite: true,
                             });
+                            pushNotification('photo', 'Saved to Memories', 'Added to your shared gallery.');
                             setActiveMenuId(null);
                           }}
                           aria-label="Save to Memories"
@@ -1562,6 +1607,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               });
 
               if (blob) {
+                registerPendingMediaBlob(clientId, blob);
                 void (async () => {
                   try {
                     const res = await uploadPrivateMedia({
@@ -1578,12 +1624,26 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                       });
                       return;
                     }
+                    clearPendingMediaBlob(clientId);
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
                     const storagePath = 'storagePath' in res ? res.storagePath : undefined;
                     patchMessageMedia(clientId, {
                       url: cloudUrl,
                       storage_path: storagePath,
                       isObjectUrl: !('signedUrl' in res),
+                      status: 'sent',
+                      lastError: undefined,
+                    });
+                    presenceRef.current?.broadcastMessage({
+                      ...created,
+                      media: {
+                        id: vocId,
+                        type: 'voice',
+                        url: cloudUrl,
+                        ...(storagePath ? { storage_path: storagePath } : {}),
+                        durationSec,
+                        isObjectUrl: !('signedUrl' in res),
+                      },
                       status: 'sent',
                     });
                     await enqueueOutbox({
@@ -1841,7 +1901,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                         src={m.media!.url}
                         alt={m.media?.caption || 'Shared photo'}
                         onError={() => {
-                          if (m.media?.storage_path) {
+                          const sidebarKey = `side-${m.id}`;
+                          if (m.media?.storage_path && !attemptedRefreshRef.current.has(sidebarKey)) {
+                            attemptedRefreshRef.current.add(sidebarKey);
                             void getSignedMediaUrl(m.media.storage_path, true).then((fresh) => {
                               if (fresh) patchMessageMedia(m.id, { url: fresh, isObjectUrl: false });
                             });
@@ -1901,6 +1963,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               favorite: true,
             });
             toggleSaveInChat(snap.id);
+            pushNotification('photo', 'Saved to Memories', 'Snap added to your shared gallery.');
           }
         }}
         onDoubleTapHeart={(snapId) => {

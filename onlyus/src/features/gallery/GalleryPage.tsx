@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, ChevronRight, Download, ImagePlus, Play, Search, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { Camera, ChevronRight, Download, ImagePlus, Loader2, Play, Search, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ListStateBanner } from '@/components/ListStateGuard';
@@ -10,7 +10,13 @@ import { COPY } from '@/copy';
 import { compressImage } from '@/features/media/compressor';
 import { deleteSharedMemoryRemote } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
-import { downloadMediaToDevice, getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
+import {
+  downloadMediaToDevice,
+  getSignedMediaUrl,
+  normalizeMediaMime,
+  uploadPrivateMedia,
+  validateMediaFile,
+} from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 export default function GalleryPage() {
@@ -33,7 +39,10 @@ export default function GalleryPage() {
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
+  const [failedTileIds, setFailedTileIds] = useState<Record<string, boolean>>({});
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
   const [previewSavedItem, setPreviewSavedItem] = useState<{
     id: string;
     url: string;
@@ -113,20 +122,47 @@ export default function GalleryPage() {
     return Array.from(groups.entries());
   }, [allItems]);
 
+  function handleSignedUrlRefresh(key: string, storagePath?: string, alsoUpdatePreviewId?: string) {
+    if (!storagePath || attemptedRefreshRef.current.has(key)) {
+      setFailedTileIds((prev) => ({ ...prev, [key]: true }));
+      return;
+    }
+    attemptedRefreshRef.current.add(key);
+    void getSignedMediaUrl(storagePath, true).then((fresh) => {
+      if (fresh) {
+        setRefreshedUrls((prev) => ({ ...prev, [key]: fresh }));
+        if (alsoUpdatePreviewId) {
+          setPreviewSavedItem((prev) => (prev && prev.id === alsoUpdatePreviewId ? { ...prev, url: fresh } : prev));
+        }
+      } else {
+        setFailedTileIds((prev) => ({ ...prev, [key]: true }));
+      }
+    });
+  }
+
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setUploadError(null);
+    const check = validateMediaFile(file);
+    if (!check.ok || !check.mimeType.startsWith('image/')) {
+      setUploadError(check.ok ? 'Please choose a photo file for Memories.' : check.error);
+      return;
+    }
+    setUploading(true);
     try {
       let uploadBlob: Blob = file;
-      let mimeOverride: string | undefined = file.type || undefined;
-      try {
-        const compressed = await compressImage(file, 2048, 0.82);
-        uploadBlob = compressed.blob;
-        mimeOverride = compressed.mimeType;
-      } catch {
-        // Fallback to raw file if browser cannot pre-compress (e.g. HEIC)
+      let mimeOverride: string | undefined = check.mimeType;
+      const normalized = normalizeMediaMime(check.mimeType, file.name);
+      if (normalized !== 'image/gif') {
+        try {
+          const compressed = await compressImage(file, 2048, 0.82);
+          uploadBlob = compressed.blob;
+          mimeOverride = compressed.mimeType;
+        } catch {
+          // Fallback to raw file if browser cannot pre-compress (e.g. HEIC)
+        }
       }
 
       const title = file.name.replace(/\.[^.]+$/, '') || 'Saved Photo';
@@ -151,24 +187,31 @@ export default function GalleryPage() {
           storage_path: res.storagePath,
           favorite: false,
         });
+        pushNotification('photo', 'Added to Memories', 'Your photo is now synced in your shared gallery.');
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        const url = String(reader.result || '');
-        if (!url) return;
-        addMemory({
-          title,
-          date: today,
-          note: 'Added to Memories',
-          image_url: url,
-          favorite: false,
-        });
-      };
-      reader.readAsDataURL(uploadBlob);
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(uploadBlob);
+      });
+      if (!dataUrl) {
+        setUploadError(COPY.errors.upload);
+        return;
+      }
+      addMemory({
+        title,
+        date: today,
+        note: 'Added to Memories',
+        image_url: dataUrl,
+        favorite: false,
+      });
     } catch {
       setUploadError(COPY.errors.upload);
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -189,10 +232,12 @@ export default function GalleryPage() {
             </button>
             <button
               type="button"
+              disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--accent-primary)] text-xs font-semibold flex items-center gap-1.5 text-white hover:brightness-110 transition-all"
+              className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--accent-primary)] text-xs font-semibold flex items-center gap-1.5 text-white hover:brightness-110 transition-all disabled:opacity-60"
             >
-              <ImagePlus className="h-4 w-4" /> {COPY.actions.add}
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}{' '}
+              {uploading ? 'Saving...' : COPY.actions.add}
             </button>
           </>
         }
@@ -212,15 +257,36 @@ export default function GalleryPage() {
           <Card
             interactive
             onClick={() => {
-              if (onThisDayItem.messageId) openMediaViewer(onThisDayItem.messageId);
+              if (onThisDayItem.messageId) {
+                openMediaViewer(onThisDayItem.messageId);
+              } else {
+                setPreviewSavedItem({
+                  id: onThisDayItem.id,
+                  url: onThisDayItem.url,
+                  storagePath: onThisDayItem.storagePath,
+                  title: onThisDayItem.title,
+                  date: onThisDayItem.date,
+                  favorite: onThisDayItem.favorite,
+                });
+              }
             }}
             className="min-h-[112px] flex items-center gap-4 cursor-pointer text-left"
           >
-            <div className="h-20 w-20 rounded-[12px] overflow-hidden shrink-0 border border-[var(--border-subtle)]">
+            <div className="h-20 w-20 rounded-[12px] overflow-hidden shrink-0 border border-[var(--border-subtle)] bg-black/20">
               {onThisDayItem.type === 'video' ? (
-                <video src={onThisDayItem.url} className="h-full w-full object-cover" />
+                <video
+                  src={onThisDayItem.url}
+                  onError={() => handleSignedUrlRefresh(onThisDayItem.messageId || onThisDayItem.id, onThisDayItem.storagePath)}
+                  className="h-full w-full object-cover"
+                  muted
+                />
               ) : (
-                <img src={onThisDayItem.url} alt="" className="h-full w-full object-cover" />
+                <img
+                  src={onThisDayItem.url}
+                  alt=""
+                  onError={() => handleSignedUrlRefresh(onThisDayItem.messageId || onThisDayItem.id, onThisDayItem.storagePath)}
+                  className="h-full w-full object-cover"
+                />
               )}
             </div>
             <div className="flex-1 min-w-0">
@@ -315,15 +381,7 @@ export default function GalleryPage() {
                         <div className="relative h-full w-full bg-black">
                           <video
                             src={item.url}
-                            onError={() => {
-                              if (item.storagePath) {
-                                void getSignedMediaUrl(item.storagePath, true).then((fresh) => {
-                                  if (fresh) {
-                                    setRefreshedUrls((prev) => ({ ...prev, [item.messageId || item.id]: fresh }));
-                                  }
-                                });
-                              }
-                            }}
+                            onError={() => handleSignedUrlRefresh(item.messageId || item.id, item.storagePath)}
                             className="h-full w-full object-cover"
                             muted
                           />
@@ -331,19 +389,16 @@ export default function GalleryPage() {
                             <Play className="h-6 w-6 text-white fill-white/85" />
                           </span>
                         </div>
+                      ) : failedTileIds[item.messageId || item.id] ? (
+                        <div className="h-full w-full flex flex-col items-center justify-center gap-1 bg-black/20 text-[10px] text-[var(--text-muted)] p-2 text-center">
+                          <ImagePlus className="h-5 w-5 opacity-60" />
+                          <span className="truncate w-full">{item.title}</span>
+                        </div>
                       ) : (
                         <img
                           src={item.url}
                           alt={item.title}
-                          onError={() => {
-                            if (item.storagePath) {
-                              void getSignedMediaUrl(item.storagePath, true).then((fresh) => {
-                                if (fresh) {
-                                  setRefreshedUrls((prev) => ({ ...prev, [item.messageId || item.id]: fresh }));
-                                }
-                              });
-                            }
-                          }}
+                          onError={() => handleSignedUrlRefresh(item.messageId || item.id, item.storagePath)}
                           className="h-full w-full object-cover"
                         />
                       )}
@@ -376,9 +431,13 @@ export default function GalleryPage() {
                               }
                             }}
                             aria-label="Delete"
-                            className="min-h-[36px] min-w-[36px] absolute top-1.5 left-1.5 px-2 rounded-full bg-black/55 text-[10px] text-white/90 flex items-center justify-center backdrop-blur-sm"
+                            className={`min-h-[36px] min-w-[36px] absolute top-1.5 left-1.5 px-2 rounded-full text-[10px] font-semibold flex items-center justify-center backdrop-blur-sm ${
+                              confirmDeleteId === item.id
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-black/55 text-white/90'
+                            }`}
                           >
-                            {confirmDeleteId === item.id ? '?' : <Trash2 className="h-3.5 w-3.5" />}
+                            {confirmDeleteId === item.id ? 'Delete?' : <Trash2 className="h-3.5 w-3.5" />}
                           </button>
                         </>
                       )}
@@ -453,16 +512,9 @@ export default function GalleryPage() {
               <img
                 src={previewSavedItem.url}
                 alt={previewSavedItem.title}
-                onError={() => {
-                  if (previewSavedItem.storagePath) {
-                    void getSignedMediaUrl(previewSavedItem.storagePath, true).then((fresh) => {
-                      if (fresh) {
-                        setRefreshedUrls((prev) => ({ ...prev, [previewSavedItem.id]: fresh }));
-                        setPreviewSavedItem((prev) => (prev ? { ...prev, url: fresh } : null));
-                      }
-                    });
-                  }
-                }}
+                onError={() =>
+                  handleSignedUrlRefresh(previewSavedItem.id, previewSavedItem.storagePath, previewSavedItem.id)
+                }
                 className="max-h-full max-w-full object-contain rounded-xl"
               />
             </div>

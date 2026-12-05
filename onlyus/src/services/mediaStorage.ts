@@ -69,6 +69,27 @@ export function normalizeMediaMime(rawMime: string, fileName?: string): string {
   return '';
 }
 
+export function detectChatMediaKind(file: File): 'image' | 'video' | null {
+  const mime = normalizeMediaMime(file.type || '', file.name);
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return null;
+}
+
+const pendingMediaBlobs = new Map<string, Blob>();
+
+export function registerPendingMediaBlob(clientId: string, blob: Blob): void {
+  pendingMediaBlobs.set(clientId, blob);
+}
+
+export function consumePendingMediaBlob(clientId: string): Blob | null {
+  return pendingMediaBlobs.get(clientId) ?? null;
+}
+
+export function clearPendingMediaBlob(clientId: string): void {
+  pendingMediaBlobs.delete(clientId);
+}
+
 export function validateMediaFile(
   file: Blob,
   mimeOverride?: string
@@ -235,14 +256,30 @@ export async function uploadPrivateMedia(params: {
   };
 }
 
+export function resolveDownloadFilename(
+  baseFilename: string,
+  mimeType?: string,
+  storagePath?: string
+): string {
+  const cleanMime = normalizeMediaMime(mimeType || '');
+  const mimeExt = cleanMime
+    ? cleanMime.split('/')[1]?.replace('jpeg', 'jpg').replace('quicktime', 'mov').replace('mpeg', 'mp3').replace('x-m4a', 'm4a')
+    : '';
+  const pathExt = storagePath?.split('.').pop()?.trim().toLowerCase();
+  const ext = mimeExt || (pathExt && EXT_TO_MIME[pathExt] ? pathExt : '');
+  if (!ext) return baseFilename;
+  return baseFilename.replace(/\.[^.]+$/, `.${ext}`);
+}
+
 export async function downloadMediaToDevice(
   url: string,
   filename: string,
   storagePath?: string
 ): Promise<boolean> {
   let targetUrl = url;
-  if (!targetUrl && storagePath) {
-    targetUrl = (await getSignedMediaUrl(storagePath, true)) || '';
+  if ((!targetUrl || targetUrl.startsWith('blob:')) && storagePath) {
+    const signed = await getSignedMediaUrl(storagePath, true);
+    if (signed) targetUrl = signed;
   }
   if (!targetUrl) return false;
 
@@ -250,7 +287,8 @@ export async function downloadMediaToDevice(
     try {
       const resp = await fetch(u);
       if (!resp.ok) return null;
-      return await resp.blob();
+      const b = await resp.blob();
+      return b.size > 0 ? b : null;
     } catch {
       return null;
     }
@@ -264,53 +302,62 @@ export async function downloadMediaToDevice(
     }
   }
 
-  if (blob) {
-    if (Capacitor.isNativePlatform()) {
+  if (!blob) return false;
+
+  const resolvedFilename = resolveDownloadFilename(filename, blob.type, storagePath);
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          const idx = res.indexOf(',');
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('Failed to read media blob'));
+        reader.readAsDataURL(blob);
+      });
       try {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const res = String(reader.result || '');
-            const idx = res.indexOf(',');
-            resolve(idx >= 0 ? res.slice(idx + 1) : res);
-          };
-          reader.onerror = () => reject(new Error('Failed to read media blob'));
-          reader.readAsDataURL(blob);
+        await Filesystem.writeFile({
+          path: `ONLYUS/${resolvedFilename}`,
+          data: base64,
+          directory: Directory.Documents,
+          recursive: true,
         });
+        return true;
+      } catch {
         try {
           await Filesystem.writeFile({
-            path: `ONLYUS/${filename}`,
+            path: `Download/ONLYUS/${resolvedFilename}`,
             data: base64,
-            directory: Directory.Documents,
+            directory: Directory.ExternalStorage,
             recursive: true,
           });
           return true;
         } catch {
           const cached = await Filesystem.writeFile({
-            path: filename,
+            path: resolvedFilename,
             data: base64,
             directory: Directory.Cache,
           });
-          await Share.share({ title: filename, url: cached.uri });
+          await Share.share({ title: resolvedFilename, url: cached.uri });
           return true;
         }
-      } catch {
-        return false;
       }
+    } catch {
+      return false;
     }
-
-    const objectUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objectUrl;
-    a.download = filename;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
-    return true;
   }
 
-  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = resolvedFilename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
   return true;
 }

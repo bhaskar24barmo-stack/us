@@ -47,7 +47,13 @@ import {
   invokeLeaveCouple,
 } from '@/services/pairingFlow';
 import { generatePairCode } from '@/services/presence';
-import { subscribeOutbox, retryOutboxItem } from '@/features/chat/outbox';
+import { subscribeOutbox, retryOutboxItem, enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
+import {
+  clearPendingMediaBlob,
+  consumePendingMediaBlob,
+  getSignedMediaUrl,
+  uploadPrivateMedia,
+} from '@/services/mediaStorage';
 import type {
   AppNotification,
   AppSettings,
@@ -915,12 +921,14 @@ export const useAppStore = create<AppStore>((set, get) => {
             set({ messages: merged });
             sync({ messages: merged });
           }
-          if (remoteMemories && remoteMemories.length > 0) {
+          if (remoteMemories !== null) {
             const curWorld = get().world;
-            const memMap = new Map<string, MemoryItem>();
-            curWorld.memories.forEach((m) => memMap.set(m.id, m));
-            remoteMemories.forEach((m) => memMap.set(m.id, m));
-            const mergedMemories = Array.from(memMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+            const localUnsynced = curWorld.memories.filter(
+              (m) => !UUID_RE.test(m.id) && !remoteMemories.some((r) => r.id === m.id)
+            );
+            const mergedMemories = [...remoteMemories, ...localUnsynced].sort((a, b) =>
+              b.date.localeCompare(a.date)
+            );
             const world = { ...curWorld, memories: mergedMemories };
             set({ world });
             sync({ world });
@@ -1139,6 +1147,80 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     async retryOutboxMessage(clientId) {
+      const target = get().messages.find((m) => m.client_id === clientId || m.id === clientId);
+      const pendingBlob = consumePendingMediaBlob(clientId);
+      if (target && target.media && (pendingBlob || target.media.isObjectUrl)) {
+        const convId = get().conversationId;
+        const role = get().currentUserRole ?? 'me';
+        const ownerId = get().profiles[role].id;
+        let blobToUpload = pendingBlob;
+        if (!blobToUpload && target.media.url.startsWith('blob:')) {
+          try {
+            const resp = await fetch(target.media.url);
+            if (resp.ok) blobToUpload = await resp.blob();
+          } catch {
+            blobToUpload = null;
+          }
+        }
+        if (blobToUpload && UUID_RE.test(convId)) {
+          get().patchMessageMedia(clientId, {
+            url: target.media.url,
+            isObjectUrl: true,
+            status: 'sending',
+            lastError: undefined,
+          });
+          const res = await uploadPrivateMedia({
+            conversationId: convId,
+            ownerId,
+            file: blobToUpload,
+          });
+          if ('error' in res) {
+            get().patchMessageMedia(clientId, {
+              url: target.media.url,
+              isObjectUrl: true,
+              status: 'failed',
+              lastError: res.error,
+            });
+            get().pushNotification('photo', 'Media retry failed', res.error, '/chats');
+            return;
+          }
+          clearPendingMediaBlob(clientId);
+          get().patchMessageMedia(clientId, {
+            url: res.signedUrl,
+            storage_path: res.storagePath,
+            isObjectUrl: false,
+            status: 'sent',
+            lastError: undefined,
+          });
+          await enqueueOutbox({
+            client_id: target.client_id,
+            conversation_id: convId,
+            sender_id: ownerId,
+            kind: target.kind,
+            body: target.body,
+            reply_to_id: target.reply_to_id,
+            expires_at: target.expires_at,
+            payload: {
+              media: {
+                id: target.media.id,
+                type: target.media.type,
+                url: res.signedUrl,
+                storage_path: res.storagePath,
+                caption: target.media.caption,
+                filter: target.media.filter,
+                durationSec: target.media.durationSec,
+              },
+              ...(target.is_snap ? { is_snap: true } : {}),
+              ...(target.reply_preview ? { reply_preview: target.reply_preview } : {}),
+            },
+            status: 'pending',
+            attempts: 0,
+            created_at: target.created_at,
+          });
+          await flushOutbox(sendOutboxMessageToSupabase);
+          return;
+        }
+      }
       await retryOutboxItem(clientId, sendOutboxMessageToSupabase);
     },
 
@@ -1528,11 +1610,27 @@ export const useAppStore = create<AppStore>((set, get) => {
       const world = { ...get().world, memories: [mem, ...get().world.memories] };
       set({ world });
       sync({ world });
-      void createSharedMemoryRemote(convId, authorId, mem).then((res) => {
+
+      void (async () => {
+        let finalMem = mem;
+        if (mem.storage_path && (!mem.image_url || mem.image_url.startsWith('blob:'))) {
+          const fresh = await getSignedMediaUrl(mem.storage_path, true);
+          if (fresh) {
+            finalMem = { ...mem, image_url: fresh };
+            const cur = get().world;
+            const updatedWorld = {
+              ...cur,
+              memories: cur.memories.map((m) => (m.id === mem.id ? { ...m, image_url: fresh } : m)),
+            };
+            set({ world: updatedWorld });
+            sync({ world: updatedWorld });
+          }
+        }
+        const res = await createSharedMemoryRemote(convId, authorId, finalMem);
         if (!res.ok && UUID_RE.test(convId)) {
           get().pushNotification('photo', 'Cloud save delayed', res.error || 'Could not sync photo to shared gallery.', '/gallery');
         }
-      });
+      })();
     },
 
     toggleFavoriteMemory(id) {

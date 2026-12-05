@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { broadcastCallSignal, subscribeCallSignals } from '@/services/callSignaling';
 import { mapRowToMessage } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
-import { validateMediaFile } from '@/services/mediaStorage';
+import {
+  clearPendingMediaBlob,
+  consumePendingMediaBlob,
+  detectChatMediaKind,
+  registerPendingMediaBlob,
+  resolveDownloadFilename,
+  validateMediaFile,
+} from '@/services/mediaStorage';
 import { OpenPresenceClient } from '@/services/presence';
 import { useAppStore } from '@/stores/useAppStore';
 import type { Message } from '@/types/models';
@@ -202,5 +209,24 @@ describe('Unified connection architecture', () => {
     const extFallbackCheck = validateMediaFile(namedFile);
     expect(extFallbackCheck.ok).toBe(true);
     if (extFallbackCheck.ok) expect(extFallbackCheck.mimeType).toBe('audio/mp4');
+  });
+
+  it('detects photo/video kinds without MIME, resolves download filenames, and tracks retry blobs', () => {
+    const emptyMimePhoto = new File([new Uint8Array([1, 2, 3])], 'IMG_2026.heic', { type: '' });
+    const emptyMimeVideo = new File([new Uint8Array([1, 2, 3])], 'CLIP_01.mov', { type: '' });
+    const badFile = new File([new Uint8Array([1, 2, 3])], 'notes.txt', { type: 'text/plain' });
+
+    expect(detectChatMediaKind(emptyMimePhoto)).toBe('image');
+    expect(detectChatMediaKind(emptyMimeVideo)).toBe('video');
+    expect(detectChatMediaKind(badFile)).toBeNull();
+
+    expect(resolveDownloadFilename('ONLYUS-1234.jpg', 'image/webp')).toBe('ONLYUS-1234.webp');
+    expect(resolveDownloadFilename('ONLYUS-1234.jpg', '', 'conv/uid/snap.png')).toBe('ONLYUS-1234.png');
+
+    const blob = new Blob([new Uint8Array([9, 8, 7])], { type: 'image/jpeg' });
+    registerPendingMediaBlob('retry-id-1', blob);
+    expect(consumePendingMediaBlob('retry-id-1')).toBe(blob);
+    clearPendingMediaBlob('retry-id-1');
+    expect(consumePendingMediaBlob('retry-id-1')).toBeNull();
   });
 });
