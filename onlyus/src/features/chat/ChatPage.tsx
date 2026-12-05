@@ -46,7 +46,7 @@ import {
   registerPendingMediaBlob,
   uploadPrivateMedia,
 } from '@/services/mediaStorage';
-import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
+import { clearDeliveredChatNotifications, playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import AvatarBubble from '@/components/AvatarBubble';
 import LoveStormOverlay from '@/components/LoveStormOverlay';
 import RealEmoji from '@/components/RealEmoji';
@@ -190,15 +190,23 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
   useEffect(() => {
     void syncRemoteMessages();
+    void clearDeliveredChatNotifications();
     const handleOnline = () => {
       void syncRemoteMessages();
       void flushOutbox(sendOutboxMessageToSupabase);
     };
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void clearDeliveredChatNotifications();
+      }
+    };
     window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisible);
     void flushOutbox(sendOutboxMessageToSupabase);
 
     return () => {
       window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisible);
     };
   }, [me.id, activeConversationId, syncRemoteMessages]);
 

@@ -56,26 +56,36 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+        val channelId = if (targetRoute == "/calls") "onlyus-calls" else if (targetRoute == "/us") "onlyus-pairing" else CHANNEL_ID
+        val channelName = if (targetRoute == "/calls") "ONLYUS Romantic Calls" else if (targetRoute == "/us") "ONLYUS Partner Requests" else CHANNEL_NAME
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
+                channelId,
+                channelName,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Couples private notifications and love notes"
+                description = "Couples private notifications, calls, and love notes"
                 enableLights(true)
                 lightColor = Color.parseColor("#FF4B8B")
                 enableVibration(true)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 vibrationPattern = longArrayOf(0, 250, 150, 250)
             }
             notificationManager.createNotificationChannel(channel)
         }
 
-        val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+        val category = if (targetRoute == "/calls") NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE
+
+        val notificationBuilder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher_round)
             .setColor(Color.parseColor("#FF4B8B"))
             .setContentTitle(title)
             .setContentText(messageBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(messageBody))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(category)
+            .setGroup(if (targetRoute == "/chat" || targetRoute == "/chats") "onlyus-chat" else null)
             .setAutoCancel(true)
             .setSound(defaultSoundUri)
             .setVibrate(longArrayOf(0, 250, 150, 250))

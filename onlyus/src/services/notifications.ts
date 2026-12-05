@@ -104,10 +104,21 @@ export async function initNotificationChannel(): Promise<void> {
   try {
     await LocalNotifications.createChannel({
       id: 'onlyus-alerts',
-      name: 'ONLYUS Romantic Alerts',
-      description: 'Private snaps and messages from your love',
+      name: 'ONLYUS Messages & Snaps',
+      description: 'WhatsApp-style private chat messages, photos, and voice notes',
       importance: 5, // High importance: heads-up notification
       visibility: 1, // Visible on lockscreen
+      sound: 'default',
+      vibration: true,
+      lights: true,
+      lightColor: '#ff4d8d',
+    });
+    await LocalNotifications.createChannel({
+      id: 'onlyus-pairing',
+      name: 'ONLYUS Partner Requests',
+      description: 'Instant couple connection requests and approvals',
+      importance: 5,
+      visibility: 1,
       sound: 'default',
       vibration: true,
       lights: true,
@@ -194,7 +205,37 @@ export async function cancelCallNotification() {
   }
 }
 
-export async function triggerDeviceNotification(title: string, body: string, id?: number) {
+export interface DeviceNotificationOptions {
+  id?: number;
+  route?: string;
+  channelId?: 'onlyus-alerts' | 'onlyus-pairing' | 'onlyus-calls';
+  group?: string;
+  summaryText?: string;
+}
+
+export async function clearDeliveredChatNotifications(): Promise<void> {
+  try {
+    const delivered = await LocalNotifications.getDeliveredNotifications();
+    const chatOnes = delivered.notifications.filter(
+      (n) => !n.extra || (n.extra as { route?: string }).route === '/chats'
+    );
+    if (chatOnes.length > 0) {
+      await LocalNotifications.removeDeliveredNotifications({ notifications: chatOnes });
+    }
+  } catch {
+    // Non-native fallback
+  }
+}
+
+export async function triggerDeviceNotification(
+  title: string,
+  body: string,
+  idOrOptions?: number | DeviceNotificationOptions
+) {
+  const opts: DeviceNotificationOptions =
+    typeof idOrOptions === 'number' ? { id: idOrOptions } : idOrOptions ?? {};
+  const route = opts.route || '/chats';
+  const channelId = opts.channelId || (route === '/us' ? 'onlyus-pairing' : 'onlyus-alerts');
   try {
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') {
@@ -206,13 +247,17 @@ export async function triggerDeviceNotification(title: string, body: string, id?
         {
           title,
           body,
-          id: id ?? Math.floor((Date.now() % 100000) + Math.random() * 1000),
-          channelId: 'onlyus-alerts',
+          largeBody: body,
+          summaryText: opts.summaryText || 'ONLYUS Private Space',
+          id: opts.id ?? Math.floor((Date.now() % 100000) + Math.random() * 1000),
+          channelId,
+          group: opts.group || (route === '/chats' ? 'onlyus-chat' : undefined),
+          autoCancel: true,
           sound: 'default',
           smallIcon: 'ic_launcher_round',
           iconColor: '#ff4d8d',
           actionTypeId: '',
-          extra: { route: '/chats' },
+          extra: { route },
         },
       ],
     });

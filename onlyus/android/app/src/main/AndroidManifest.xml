@@ -40,6 +40,10 @@
                 <data
                     android:scheme="https"
                     android:host="onlyus-nu.vercel.app"
+                    android:path="/" />
+                <data
+                    android:scheme="https"
+                    android:host="onlyus-nu.vercel.app"
                     android:pathPrefix="/auth-callback" />
             </intent-filter>
 

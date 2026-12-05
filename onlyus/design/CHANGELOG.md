@@ -1,5 +1,10 @@
 # ONLYUS Design System Changelog
 
+## App v1.2.1
+- Fixed invite link generation in Android APK so Copy Link, QR code, and Share always use `https://onlyus-nu.vercel.app/?join=ONLYUS-XXXXXX` instead of `localhost`, with reliable WebView clipboard fallback and a 1-tap WhatsApp invite button.
+- Hardened couple pairing handshakes with pre-login `?join=` persistence, forced realtime hydration (`force = true`), 4-second fallback polling while waiting, explicit Check Status refresh, and Android App Link handling for `/?join=`.
+- Upgraded Android phone notifications with WhatsApp-style high-importance lockscreen channels (`onlyus-alerts`, `onlyus-pairing`, `onlyus-calls`), notification grouping, realtime `public.notifications` triggers, and auto-clearing delivered chat alerts when opening `/chats`.
+
 ## App v1.2.0
 - Eliminated auth/realtime sync loops, added instant WebSocket + direct database delivery, and fixed photo upload/download/retry across Chat, Camera, Gallery, Snap Viewer, and Home.
 - Upgraded voice notes to Opus-first with live mic level metering and added pre-warmed audio unlock + WebRTC P2P fallback alongside LiveKit HD calls.

@@ -26,6 +26,7 @@ import { Tabs } from '@/design-system/Tabs';
 import { ACCENT_PALETTE, DEFAULT_ACCENT_COLOR } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/authStore';
 import { buildAvatarSvgDataUrl, DEFAULT_AVATAR_CONFIG } from '@/lib/avatarSvg';
+import { requestBrowserNotificationPermission } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
 import type { AuraRingId } from '@/types/models';
 
@@ -773,10 +774,8 @@ export default function SplashAndOnboarding() {
                     size="sm"
                     variant={permNotif === 'granted' ? 'secondary' : 'primary'}
                     onClick={async () => {
-                      if (typeof Notification !== 'undefined') {
-                        const res = await Notification.requestPermission();
-                        setPermNotif(res === 'granted' ? 'granted' : 'denied');
-                      }
+                      const res = await requestBrowserNotificationPermission();
+                      setPermNotif(res === 'granted' ? 'granted' : 'denied');
                     }}
                     className="shrink-0 min-h-[44px]"
                   >

@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, Clock, QrCode, ShieldAlert, Sparkles, Upload, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, QrCode, RefreshCw, ShieldAlert, Sparkles, Upload, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import CoupleBridgeCard from '@/components/CoupleBridgeCard';
 import QrCodeCard from '@/components/QrCodeCard';
@@ -46,6 +46,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
   const [generating, setGenerating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -59,8 +60,17 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
 
   // Sync authoritative connection state from Supabase on mount
   useEffect(() => {
-    void hydrateConnectionFromServer();
+    void hydrateConnectionFromServer(true);
   }, [hydrateConnectionFromServer]);
+
+  // Lightweight polling fallback while waiting for incoming request or partner approval
+  useEffect(() => {
+    if (!session || (connectionStatus !== 'invite_ready' && connectionStatus !== 'request_sent')) return;
+    const timer = setInterval(() => {
+      void hydrateConnectionFromServer(true);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [session, connectionStatus, hydrateConnectionFromServer]);
 
   // Auto-generate invite on first open if user selects Invite tab while unpaired
   useEffect(() => {
@@ -84,7 +94,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         if (!session) {
           receiveConnectionRequest(event.request);
         } else {
-          void hydrateConnectionFromServer();
+          void hydrateConnectionFromServer(true);
         }
       } else if (event.type === 'pair:approved') {
         if (!session) {
@@ -94,7 +104,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
             avatar_emoji: event.approverEmoji,
           });
         } else {
-          void hydrateConnectionFromServer();
+          void hydrateConnectionFromServer(true);
         }
         setStatusNotice(`Connected with ${event.approverName}`);
         onConnected?.();
@@ -229,7 +239,7 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
       }
 
       const req = {
-        id: `req-${Date.now()}`,
+        id: res.requestId ?? `req-${Date.now()}`,
         code: res.code,
         requesterId: me.id,
         fromName: me.display_name,
@@ -271,6 +281,17 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
       await handleJoinSubmit(undefined, raw);
     } catch {
       setStatusError('Could not read QR code from that image.');
+    }
+  }
+
+  async function handleRefreshStatus() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setStatusError(null);
+    try {
+      await hydrateConnectionFromServer(true);
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -391,10 +412,25 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
         <div className="space-y-3">
           <QrCodeCard
             pairCode={pairCode}
+            senderName={me.display_name}
             expiresAt={inviteExpiresAt}
             onRegenerate={handleRegenerate}
             regenerating={generating}
           />
+          {session && connectionStatus === 'invite_ready' && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl surface-card border border-[var(--border-subtle)] px-3.5 py-2.5 text-xs">
+              <span className="text-[var(--text-muted)]">Waiting for partner to scan or send request…</span>
+              <button
+                type="button"
+                onClick={() => void handleRefreshStatus()}
+                disabled={refreshing}
+                className="text-[var(--accent-primary)] font-semibold flex items-center gap-1 shrink-0"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                {refreshing ? 'Checking…' : 'Refresh'}
+              </button>
+            </div>
+          )}
 
           {!compact && !session && connectionStatus !== 'approval_pending' && (
             <div className="rounded-2xl surface-card border border-[var(--border-subtle)] p-3.5 flex items-center justify-between gap-3">
@@ -495,6 +531,17 @@ export default function CoupleConnectionHub({ onConnected, compact = false }: Co
                 Your devices will link automatically the moment they tap Approve &amp; Connect.
               </p>
               <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleRefreshStatus()}
+                  loading={refreshing}
+                  className="flex-1 gap-1.5"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Check Status
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"

@@ -18,7 +18,12 @@ import {
 } from '@/services/notifications';
 import { syncExternalSurfaces } from '@/services/externalSync';
 import { applyThemeToDocument } from '@/design-system/tokens';
-import { createInviteExpiry, extractPairCodeFromInput, isValidPairCode } from '@/lib/pairing';
+import {
+  consumePendingJoinCode,
+  createInviteExpiry,
+  extractPairCodeFromInput,
+  isValidPairCode,
+} from '@/lib/pairing';
 import {
   createSharedMemoryRemote,
   deleteRemoteMessage,
@@ -228,9 +233,15 @@ export interface AppStore extends PersistedSlice {
   signOutDemo: () => void;
   setPairCode: (code: string) => void;
   setConversationId: (id: string) => void;
-  hydrateConnectionFromServer: () => Promise<void>;
+  hydrateConnectionFromServer: (force?: boolean) => Promise<void>;
   generatePairingInvite: () => Promise<{ code: string; expiresAt: string; error?: string }>;
-  sendConnectionRequest: (rawInput: string) => Promise<{ ok: boolean; code?: string; status?: 'request_sent' | 'connected'; error?: string }>;
+  sendConnectionRequest: (rawInput: string) => Promise<{
+    ok: boolean;
+    code?: string;
+    status?: 'request_sent' | 'connected';
+    requestId?: string;
+    error?: string;
+  }>;
   receiveConnectionRequest: (req: PartnerConnectionRequest) => void;
   approveConnectionRequest: (partnerPatch?: Partial<Profile>) => Promise<{ ok: boolean; error?: string }>;
   declineConnectionRequest: () => Promise<void>;
@@ -423,10 +434,10 @@ export const useAppStore = create<AppStore>((set, get) => {
       sync({ conversationId: id });
     },
 
-    async hydrateConnectionFromServer() {
+    async hydrateConnectionFromServer(force = false) {
       const now = Date.now();
       if (inFlightHydrate) return inFlightHydrate;
-      if (now - lastHydrateAt < 2500) return;
+      if (!force && now - lastHydrateAt < 2500) return;
 
       inFlightHydrate = (async () => {
         try {
@@ -559,10 +570,20 @@ export const useAppStore = create<AppStore>((set, get) => {
             );
             void triggerDeviceNotification(
               'Partner connection request 💕',
-              `${nextPending.fromName} wants to link spaces with you`
+              `${nextPending.fromName} wants to link spaces with you`,
+              { route: '/us', channelId: 'onlyus-pairing' }
             );
             playSoftChime('harp');
             void triggerHeartbeatHaptic();
+          }
+
+          if (nextStatus === 'unpaired') {
+            const pendingJoin = consumePendingJoinCode();
+            if (pendingJoin) {
+              setTimeout(() => {
+                void get().sendConnectionRequest(pendingJoin);
+              }, 0);
+            }
           }
 
           if (nextStatus === 'connected' && (justConnected || lastSyncedConvId !== nextConvId)) {
@@ -654,9 +675,18 @@ export const useAppStore = create<AppStore>((set, get) => {
         profiles: nextProfiles,
       });
       if (!remote.unauthenticated) {
-        void get().hydrateConnectionFromServer();
+        if (nextStatus === 'request_sent' && nextCoupleId) {
+          void dispatchPartnerPush({
+            coupleId: nextCoupleId,
+            kind: 'pair_request',
+            title: 'Partner Connection Request 💕',
+            body: `${get().profiles[role].display_name} wants to connect with you`,
+            route: '/us',
+          });
+        }
+        void get().hydrateConnectionFromServer(true);
       }
-      return { ok: true, code: extracted, status: nextStatus };
+      return { ok: true, code: extracted, status: nextStatus, requestId: remote.requestId };
     },
 
     receiveConnectionRequest(req) {
@@ -676,7 +706,10 @@ export const useAppStore = create<AppStore>((set, get) => {
         `${req.fromName} wants to link spaces with you`,
         '/us'
       );
-      void triggerDeviceNotification('Partner connection request 💕', `${req.fromName} wants to link spaces with you`);
+      void triggerDeviceNotification('Partner connection request 💕', `${req.fromName} wants to link spaces with you`, {
+        route: '/us',
+        channelId: 'onlyus-pairing',
+      });
       playSoftChime('harp');
       void triggerHeartbeatHaptic();
     },
@@ -817,7 +850,19 @@ export const useAppStore = create<AppStore>((set, get) => {
           ? 'Sent a Voice Note 🎙️'
           : msg.body || 'Sent a sweet note';
 
-      void triggerDeviceNotification(`${partner.display_name} 💖`, preview);
+      const inActiveChat =
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname === '/chats';
+
+      if (!inActiveChat) {
+        void triggerDeviceNotification(`${partner.display_name} 💖`, preview, {
+          route: '/chats',
+          channelId: 'onlyus-alerts',
+          group: 'onlyus-chat',
+        });
+      }
       void triggerHeartbeatHaptic();
       playSoftChime(msg.kind === 'whisper' ? 'whisper' : 'receive');
 

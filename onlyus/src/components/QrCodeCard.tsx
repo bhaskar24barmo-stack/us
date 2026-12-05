@@ -1,19 +1,54 @@
-import { Check, Copy, Download, Heart, RefreshCw, Share2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
+import { Check, Copy, Download, Heart, MessageCircle, RefreshCw, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/design-system/Button';
-import { buildPairShareUrl } from '@/lib/pairing';
+import {
+  buildPairInviteMessage,
+  buildPairShareUrl,
+  buildWhatsAppShareUrl,
+  resolvePublicAppOrigin,
+} from '@/lib/pairing';
 import { generateQrMatrix } from '@/lib/qr';
 import { DEFAULT_ACCENT_COLOR, THEME_META, TOKENS } from '@/design-system/tokens';
 
 interface QrCodeCardProps {
   pairCode: string;
+  senderName?: string;
   expiresAt?: string | null;
   onRegenerate?: () => void;
   regenerating?: boolean;
 }
 
+async function copyTextReliable(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below for Android WebView / non-focused clipboard
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function QrCodeCard({
   pairCode,
+  senderName,
   expiresAt,
   onRegenerate,
   regenerating = false,
@@ -29,12 +64,17 @@ export default function QrCodeCard({
   }, [expiresAt]);
 
   const shareUrl = useMemo(() => {
-    const origin =
-      typeof window !== 'undefined' && window.location.origin.startsWith('http')
-        ? window.location.origin
-        : 'https://onlyus-nu.vercel.app';
+    const origin = resolvePublicAppOrigin(
+      typeof window !== 'undefined' ? window.location.origin : undefined,
+      Capacitor.isNativePlatform()
+    );
     return buildPairShareUrl(pairCode, origin);
   }, [pairCode]);
+
+  const inviteMessage = useMemo(
+    () => buildPairInviteMessage(pairCode, shareUrl, senderName),
+    [pairCode, shareUrl, senderName]
+  );
 
   const matrix = useMemo(() => generateQrMatrix(shareUrl), [shareUrl]);
 
@@ -47,36 +87,47 @@ export default function QrCodeCard({
   }, [expiresAt, nowMs]);
 
   async function copyCode() {
-    try {
-      await navigator.clipboard?.writeText(pairCode);
+    if (await copyTextReliable(pairCode)) {
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      // ignore
     }
   }
 
   async function copyLink() {
-    try {
-      await navigator.clipboard?.writeText(shareUrl);
+    if (await copyTextReliable(shareUrl)) {
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 1800);
-    } catch {
-      // ignore
+      setTimeout(() => setCopiedLink(false), 2000);
     }
   }
 
   async function shareInvite() {
-    const text = `Join our private ONLYUS space. Scan or enter code: ${pairCode}`;
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Share.share({
+          title: 'ONLYUS Private Invite',
+          text: inviteMessage,
+          url: shareUrl,
+          dialogTitle: 'Invite Partner to ONLYUS',
+        });
+        return;
+      } catch {
+        // fallback below
+      }
+    }
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({ title: 'ONLYUS Invite', text, url: shareUrl });
+        await navigator.share({ title: 'ONLYUS Invite', text: inviteMessage, url: shareUrl });
         return;
       } catch {
         // fallback to link copy
       }
     }
     await copyLink();
+  }
+
+  function shareViaWhatsApp() {
+    const waUrl = buildWhatsAppShareUrl(inviteMessage);
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
   }
 
   function downloadQrCardPng() {
@@ -199,7 +250,18 @@ export default function QrCodeCard({
         Partner scans this QR or enters <span className="font-mono font-semibold text-[var(--text-primary)]">{pairCode}</span>. You approve before they enter.
       </p>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="rounded-xl surface-sunken border border-[var(--border-subtle)] px-3 py-2 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-mono text-[var(--text-secondary)] truncate">{shareUrl}</span>
+        <button
+          type="button"
+          onClick={copyLink}
+          className="text-[11px] font-semibold text-[var(--accent-primary)] shrink-0 hover:underline"
+        >
+          {copiedLink ? 'Copied!' : 'Copy URL'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={copyCode} className="w-full gap-1.5">
           {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
           <span>{copiedCode ? 'Copied' : 'Code'}</span>
@@ -212,7 +274,11 @@ export default function QrCodeCard({
           <Download className="h-3.5 w-3.5" />
           <span>Save PNG</span>
         </Button>
-        <Button type="button" variant="primary" size="sm" onClick={shareInvite} className="w-full gap-1.5">
+        <Button type="button" variant="secondary" size="sm" onClick={shareViaWhatsApp} className="w-full gap-1.5 text-emerald-400">
+          <MessageCircle className="h-3.5 w-3.5" />
+          <span>WhatsApp</span>
+        </Button>
+        <Button type="button" variant="primary" size="sm" onClick={shareInvite} className="col-span-2 sm:col-span-1 w-full gap-1.5">
           <Share2 className="h-3.5 w-3.5" />
           <span>Share</span>
         </Button>

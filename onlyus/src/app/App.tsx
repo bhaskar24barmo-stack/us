@@ -29,10 +29,11 @@ import {
   playSoftChime,
   savePushTokenToSupabase,
   triggerCallNotification,
+  triggerDeviceNotification,
 } from '@/services/notifications';
 import { initNativeShell, registerAndroidFcmPush } from '@/features/native/capacitorBridge';
 import { CONVERSATION_ID } from '@/data/demoData';
-import { parseOnlyUsDeepLink } from '@/lib/pairing';
+import { parseOnlyUsDeepLink, savePendingJoinCode } from '@/lib/pairing';
 import { supabase } from '@/lib/supabase';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -135,6 +136,8 @@ export default function App() {
   } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [bannerApproving, setBannerApproving] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
 
   const activeRole = currentUserRole ?? 'me';
   const partnerRole = activeRole === 'me' ? 'partner' : 'me';
@@ -192,27 +195,41 @@ export default function App() {
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
 
+    const applyIncomingJoinLink = async (rawCode: string, route?: string | null) => {
+      const hasSession = Boolean(supabase && (await supabase.auth.getSession()).data.session?.user?.id);
+      if (!hasSession) {
+        savePendingJoinCode(rawCode);
+        return;
+      }
+      const res = await useAppStore.getState().sendConnectionRequest(rawCode);
+      if (res.ok && route && window.location.pathname !== route) {
+        window.history.pushState({}, '', route);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    };
+
     // Handle ?join=ONLYUS-XXXXXX QR web links opened directly in browser
     if (typeof window !== 'undefined' && window.location.search) {
       const parsedWeb = parseOnlyUsDeepLink(window.location.href);
       if (parsedWeb.pairCode) {
-        void useAppStore.getState().sendConnectionRequest(parsedWeb.pairCode);
+        void applyIncomingJoinLink(parsedWeb.pairCode, parsedWeb.route);
       }
     }
 
     // Handle native OAuth callback & onlyus:// pairing/chat deep links
     const handleOAuthDeepLink = async (rawUrl?: string | null) => {
       if (!rawUrl) return;
-      if (rawUrl.startsWith('onlyus://')) {
+      if (rawUrl.startsWith('onlyus://') || rawUrl.includes('?join=') || rawUrl.includes('&join=')) {
         const parsedDeep = parseOnlyUsDeepLink(rawUrl);
         if (parsedDeep.pairCode) {
-          void useAppStore.getState().sendConnectionRequest(parsedDeep.pairCode);
+          await applyIncomingJoinLink(parsedDeep.pairCode, parsedDeep.route);
+          return;
         }
         if (parsedDeep.route && window.location.pathname !== parsedDeep.route) {
           window.history.pushState({}, '', parsedDeep.route);
           window.dispatchEvent(new PopStateEvent('popstate'));
         }
-        return;
+        if (rawUrl.startsWith('onlyus://')) return;
       }
       if (!rawUrl.startsWith('com.onlyus.app://') && !rawUrl.includes('/auth-callback')) return;
       await Browser.close().catch(() => {});
@@ -463,7 +480,7 @@ export default function App() {
       },
       {
         onConnectionChanged: () => {
-          void useAppStore.getState().hydrateConnectionFromServer();
+          void useAppStore.getState().hydrateConnectionFromServer(true);
         },
         onPartnerProfileUpdated: (patch) => {
           const state = useAppStore.getState();
@@ -481,6 +498,59 @@ export default function App() {
     );
   }, [session?.user?.id, coupleId, partnerId]);
 
+  // Realtime phone notification bridge for server-dispatched notifications (pair requests, calls, messages, notes)
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid || !supabase) return;
+    const notifCh = supabase
+      .channel(`user-notifications-${uid}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${uid}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            kind?: string;
+            title?: string;
+            body?: string;
+            action_route?: string;
+          } | undefined;
+          if (!row) return;
+          const kind = row.kind || 'message';
+          const title = row.title || 'ONLYUS';
+          const body = row.body || 'New private activity';
+          const route = row.action_route || '/chats';
+
+          if (kind === 'pair_request' || kind === 'pair_approved') {
+            void useAppStore.getState().hydrateConnectionFromServer(true);
+            void triggerDeviceNotification(title, body, { route: '/us', channelId: 'onlyus-pairing' });
+            return;
+          }
+          if (kind === 'incoming_call') {
+            void triggerCallNotification(title, body.toLowerCase().includes('video') ? 'video' : 'voice');
+            return;
+          }
+          const inActiveChat =
+            typeof document !== 'undefined' &&
+            document.visibilityState === 'visible' &&
+            window.location.pathname === '/chats' &&
+            route === '/chats';
+          if (!inActiveChat) {
+            void triggerDeviceNotification(title, body, { route, channelId: 'onlyus-alerts' });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(notifCh);
+    };
+  }, [session?.user?.id]);
+
   // Fast Realtime broadcast handshake accelerator while pairCode is active
   useEffect(() => {
     if (!pairCode || !myId) return;
@@ -490,7 +560,7 @@ export default function App() {
         if (!session) {
           store.receiveConnectionRequest(event.request);
         } else {
-          void store.hydrateConnectionFromServer();
+          void store.hydrateConnectionFromServer(true);
         }
       } else if (event.type === 'pair:approved') {
         if (!session) {
@@ -500,7 +570,7 @@ export default function App() {
             avatar_emoji: event.approverEmoji,
           });
         } else {
-          void store.hydrateConnectionFromServer();
+          void store.hydrateConnectionFromServer(true);
         }
       } else if (event.type === 'pair:declined') {
         void store.declineConnectionRequest();
@@ -560,21 +630,39 @@ export default function App() {
                         <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                           Approve to link your characters, chat, calls, and memories.
                         </p>
+                        {bannerError && (
+                          <p className="text-[11px] text-[var(--text-danger)] mt-1">{bannerError}</p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => void useAppStore.getState().declineConnectionRequest()}
-                          className="flex-1 min-h-[40px] rounded-[12px] surface-sunken border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          disabled={bannerApproving}
+                          onClick={() => {
+                            setBannerError(null);
+                            void useAppStore.getState().declineConnectionRequest();
+                          }}
+                          className="flex-1 min-h-[40px] rounded-[12px] surface-sunken border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
                         >
                           Decline
                         </button>
                         <button
                           type="button"
-                          onClick={() => void useAppStore.getState().approveConnectionRequest()}
-                          className="flex-1 min-h-[40px] rounded-[12px] bg-[var(--accent-primary)] text-xs font-semibold text-white"
+                          disabled={bannerApproving}
+                          onClick={() => {
+                            setBannerApproving(true);
+                            setBannerError(null);
+                            void useAppStore
+                              .getState()
+                              .approveConnectionRequest()
+                              .then((res) => {
+                                if (!res.ok) setBannerError(res.error ?? 'Could not approve request.');
+                              })
+                              .finally(() => setBannerApproving(false));
+                          }}
+                          className="flex-1 min-h-[40px] rounded-[12px] bg-[var(--accent-primary)] text-xs font-semibold text-white disabled:opacity-60"
                         >
-                          Approve &amp; Connect
+                          {bannerApproving ? 'Linking…' : 'Approve & Connect'}
                         </button>
                       </div>
                     </div>

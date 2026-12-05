@@ -217,6 +217,7 @@ export function subscribePairHandshake(
   let channel: RealtimeChannel | null = supabase.channel(`onlyus-pair-${normalized}`, {
     config: { broadcast: { self: false } },
   });
+  let isSubscribed = false;
 
   channel
     .on('broadcast', { event: 'pair_signal' }, ({ payload }) => {
@@ -224,10 +225,26 @@ export function subscribePairHandshake(
       if (!data?.signal || data.senderId === myUserId) return;
       onEvent(data.signal);
     })
-    .subscribe();
+    .subscribe((status) => {
+      isSubscribed = status === 'SUBSCRIBED';
+    });
 
   return {
     sendSignal: async (signal: PairSignalEvent) => {
+      if (!channel) return;
+      if (!isSubscribed) {
+        await new Promise<void>((resolve) => {
+          const started = Date.now();
+          const check = () => {
+            if (isSubscribed || !channel || Date.now() - started > 1800) {
+              resolve();
+            } else {
+              setTimeout(check, 60);
+            }
+          };
+          check();
+        });
+      }
       if (!channel) return;
       await channel.send({
         type: 'broadcast',
@@ -236,6 +253,7 @@ export function subscribePairHandshake(
       });
     },
     unsubscribe: () => {
+      isSubscribed = false;
       if (channel && supabase) {
         void supabase.removeChannel(channel);
         channel = null;
