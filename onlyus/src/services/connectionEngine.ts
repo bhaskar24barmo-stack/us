@@ -166,6 +166,14 @@ export function subscribeConnectionRealtime(
 
   const channels: RealtimeChannel[] = [];
   const { userId, coupleId, partnerId } = params;
+  let connTimer: ReturnType<typeof setTimeout> | null = null;
+  const triggerConnChange = () => {
+    if (connTimer) clearTimeout(connTimer);
+    connTimer = setTimeout(() => {
+      connTimer = null;
+      callbacks.onConnectionChanged();
+    }, 350);
+  };
 
   const reqCh = supabase
     .channel(`conn-requests-${userId}-${coupleId ?? 'none'}`)
@@ -177,9 +185,7 @@ export function subscribeConnectionRealtime(
         table: 'pair_requests',
         filter: `requester_id=eq.${userId}`,
       },
-      () => {
-        callbacks.onConnectionChanged();
-      }
+      triggerConnChange
     );
 
   if (coupleId && UUID_RE.test(coupleId)) {
@@ -192,9 +198,7 @@ export function subscribeConnectionRealtime(
           table: 'pair_requests',
           filter: `couple_id=eq.${coupleId}`,
         },
-        () => {
-          callbacks.onConnectionChanged();
-        }
+        triggerConnChange
       )
       .on(
         'postgres_changes',
@@ -204,9 +208,7 @@ export function subscribeConnectionRealtime(
           table: 'couple_members',
           filter: `couple_id=eq.${coupleId}`,
         },
-        () => {
-          callbacks.onConnectionChanged();
-        }
+        triggerConnChange
       )
       .on(
         'postgres_changes',
@@ -216,9 +218,7 @@ export function subscribeConnectionRealtime(
           table: 'couples',
           filter: `id=eq.${coupleId}`,
         },
-        () => {
-          callbacks.onConnectionChanged();
-        }
+        triggerConnChange
       );
   }
 
@@ -274,11 +274,11 @@ export function subscribeConnectionRealtime(
 
   const onResume = () => {
     if (document.visibilityState === 'visible') {
-      callbacks.onConnectionChanged();
+      triggerConnChange();
     }
   };
   const onOnline = () => {
-    callbacks.onConnectionChanged();
+    triggerConnChange();
   };
 
   if (typeof document !== 'undefined') {
@@ -289,6 +289,7 @@ export function subscribeConnectionRealtime(
   }
 
   return () => {
+    if (connTimer) clearTimeout(connTimer);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onResume);
     }

@@ -7,6 +7,8 @@ interface VoiceRecorderBarProps {
   onCancel: () => void;
 }
 
+const DEFAULT_LEVELS = Array.from({ length: 18 }, () => 0.18);
+
 export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarProps) {
   const [status, setStatus] = useState<'requesting' | 'recording' | 'preview' | 'error'>('requesting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -15,6 +17,7 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
+  const [levels, setLevels] = useState<number[]>(DEFAULT_LEVELS);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -24,6 +27,8 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
+    let rafId = 0;
+    let audioCtx: AudioContext | null = null;
 
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -32,15 +37,23 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
-        const preferredMime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(
+
+        // Prefer WebM/Ogg Opus on Chrome/Android/Desktop; fall back to MP4 for iOS Safari
+        const preferredMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(
           (m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
         );
         const rec = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
@@ -51,7 +64,10 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
           if (e.data.size > 0) chunksRef.current.push(e.data);
         };
         rec.onstop = () => {
-          const blob = new Blob(chunksRef.current, { type: rec.mimeType || preferredMime || 'audio/webm' });
+          if (rafId) cancelAnimationFrame(rafId);
+          if (audioCtx) void audioCtx.close().catch(() => {});
+          const resolvedMime = rec.mimeType || preferredMime || 'audio/webm';
+          const blob = new Blob(chunksRef.current, { type: resolvedMime });
           if (blob.size <= 0) {
             setStatus('error');
             setErrorMsg('No audio captured. Hold or speak slightly longer and try again.');
@@ -64,6 +80,31 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
           setStatus('preview');
           stream.getTracks().forEach((t) => t.stop());
         };
+
+        if (typeof AudioContext !== 'undefined') {
+          try {
+            audioCtx = new AudioContext();
+            void audioCtx.resume().catch(() => {});
+            const source = audioCtx.createMediaStreamSource(stream);
+            const analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 64;
+            source.connect(analyser);
+            const bins = new Uint8Array(analyser.frequencyBinCount);
+            const tick = () => {
+              if (!active) return;
+              analyser.getByteFrequencyData(bins);
+              const nextBars = Array.from({ length: 18 }, (_, i) => {
+                const raw = bins[i % bins.length] || 0;
+                return Math.max(0.16, Math.min(1, raw / 140));
+              });
+              setLevels(nextBars);
+              rafId = requestAnimationFrame(tick);
+            };
+            tick();
+          } catch {
+            // Keep default animated meter if AudioContext fails
+          }
+        }
 
         rec.start(250);
         setStatus('recording');
@@ -78,7 +119,9 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
     return () => {
       active = false;
       if (timer) clearInterval(timer);
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      if (rafId) cancelAnimationFrame(rafId);
+      if (audioCtx) void audioCtx.close().catch(() => {});
+      streamRef.current?.getTracks().forEach((tr) => tr.stop());
     };
   }, []);
 
@@ -101,9 +144,12 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
       el.pause();
       setPlaying(false);
     } else {
+      el.volume = 1;
       el.playbackRate = speed;
-      void el.play();
-      setPlaying(true);
+      void el.play().then(
+        () => setPlaying(true),
+        () => setPlaying(false)
+      );
     }
   }
 
@@ -148,12 +194,11 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
         <>
           <span className="h-2.5 w-2.5 rounded-full bg-rose-glow animate-ping" />
           <div className="flex-1 flex items-center gap-1 h-6 overflow-hidden">
-            {Array.from({ length: 18 }).map((_, i) => (
-              <motion.span
+            {levels.map((lvl, i) => (
+              <span
                 key={i}
-                animate={{ height: ['20%', `${35 + ((i * 19) % 65)}%`, '25%'] }}
-                transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.05 }}
-                className="w-1 rounded-full bg-love-gradient"
+                style={{ height: `${Math.round(lvl * 100)}%` }}
+                className="w-1 rounded-full bg-love-gradient transition-[height] duration-75"
               />
             ))}
           </div>
@@ -173,6 +218,7 @@ export default function VoiceRecorderBar({ onSend, onCancel }: VoiceRecorderBarP
             <audio
               ref={audioRef}
               src={audioUrl}
+              playsInline
               onEnded={() => setPlaying(false)}
               className="hidden"
             />

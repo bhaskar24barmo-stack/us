@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { supabase } from '@/lib/supabase';
 import { compressImage } from '@/features/media/compressor';
 
@@ -230,4 +233,84 @@ export async function uploadPrivateMedia(params: {
     mimeType: finalMime,
     sizeBytes: finalSize,
   };
+}
+
+export async function downloadMediaToDevice(
+  url: string,
+  filename: string,
+  storagePath?: string
+): Promise<boolean> {
+  let targetUrl = url;
+  if (!targetUrl && storagePath) {
+    targetUrl = (await getSignedMediaUrl(storagePath, true)) || '';
+  }
+  if (!targetUrl) return false;
+
+  const tryFetchBlob = async (u: string): Promise<Blob | null> => {
+    try {
+      const resp = await fetch(u);
+      if (!resp.ok) return null;
+      return await resp.blob();
+    } catch {
+      return null;
+    }
+  };
+
+  let blob = await tryFetchBlob(targetUrl);
+  if (!blob && storagePath) {
+    const refreshed = await getSignedMediaUrl(storagePath, true);
+    if (refreshed) {
+      blob = await tryFetchBlob(refreshed);
+    }
+  }
+
+  if (blob) {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const res = String(reader.result || '');
+            const idx = res.indexOf(',');
+            resolve(idx >= 0 ? res.slice(idx + 1) : res);
+          };
+          reader.onerror = () => reject(new Error('Failed to read media blob'));
+          reader.readAsDataURL(blob);
+        });
+        try {
+          await Filesystem.writeFile({
+            path: `ONLYUS/${filename}`,
+            data: base64,
+            directory: Directory.Documents,
+            recursive: true,
+          });
+          return true;
+        } catch {
+          const cached = await Filesystem.writeFile({
+            path: filename,
+            data: base64,
+            directory: Directory.Cache,
+          });
+          await Share.share({ title: filename, url: cached.uri });
+          return true;
+        }
+      } catch {
+        return false;
+      }
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    return true;
+  }
+
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  return true;
 }

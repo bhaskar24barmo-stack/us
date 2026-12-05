@@ -1,5 +1,5 @@
-import { motion } from 'framer-motion';
-import { Camera, ChevronRight, ImagePlus, Play, Search, Sparkles, Star, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Camera, ChevronRight, Download, ImagePlus, Play, Search, Sparkles, Star, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ListStateBanner } from '@/components/ListStateGuard';
@@ -8,8 +8,9 @@ import { EmptyState } from '@/design-system/EmptyState';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { COPY } from '@/copy';
 import { compressImage } from '@/features/media/compressor';
+import { deleteSharedMemoryRemote } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
-import { getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
+import { downloadMediaToDevice, getSignedMediaUrl, uploadPrivateMedia } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 export default function GalleryPage() {
@@ -24,6 +25,7 @@ export default function GalleryPage() {
     toggleFavoriteMemory,
     updateWorld,
     openMediaViewer,
+    pushNotification,
   } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
 
@@ -32,6 +34,14 @@ export default function GalleryPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
+  const [previewSavedItem, setPreviewSavedItem] = useState<{
+    id: string;
+    url: string;
+    storagePath?: string;
+    title: string;
+    date: string;
+    favorite: boolean;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const chatMediaItems = useMemo(
@@ -109,7 +119,16 @@ export default function GalleryPage() {
     if (!file) return;
     setUploadError(null);
     try {
-      const compressed = await compressImage(file, 2048, 0.82);
+      let uploadBlob: Blob = file;
+      let mimeOverride: string | undefined = file.type || undefined;
+      try {
+        const compressed = await compressImage(file, 2048, 0.82);
+        uploadBlob = compressed.blob;
+        mimeOverride = compressed.mimeType;
+      } catch {
+        // Fallback to raw file if browser cannot pre-compress (e.g. HEIC)
+      }
+
       const title = file.name.replace(/\.[^.]+$/, '') || 'Saved Photo';
       const today = new Date().toISOString().slice(0, 10);
 
@@ -117,8 +136,8 @@ export default function GalleryPage() {
         const res = await uploadPrivateMedia({
           conversationId,
           ownerId: me.id,
-          file: compressed.blob,
-          mimeOverride: compressed.mimeType,
+          file: uploadBlob,
+          mimeOverride,
         });
         if ('error' in res) {
           setUploadError(res.error);
@@ -147,7 +166,7 @@ export default function GalleryPage() {
           favorite: false,
         });
       };
-      reader.readAsDataURL(compressed.blob);
+      reader.readAsDataURL(uploadBlob);
     } catch {
       setUploadError(COPY.errors.upload);
     }
@@ -278,7 +297,18 @@ export default function GalleryPage() {
                       whileHover={{ scale: 1.01 }}
                       className="relative rounded-[12px] overflow-hidden surface-card aspect-square group cursor-pointer"
                       onClick={() => {
-                        if (item.messageId) openMediaViewer(item.messageId);
+                        if (item.messageId) {
+                          openMediaViewer(item.messageId);
+                        } else {
+                          setPreviewSavedItem({
+                            id: item.id,
+                            url: item.url,
+                            storagePath: item.storagePath,
+                            title: item.title,
+                            date: item.date,
+                            favorite: item.favorite,
+                          });
+                        }
                       }}
                     >
                       {item.type === 'video' ? (
@@ -339,6 +369,7 @@ export default function GalleryPage() {
                               e.stopPropagation();
                               if (confirmDeleteId === item.id) {
                                 updateWorld({ memories: world.memories.filter((m) => m.id !== item.id) });
+                                void deleteSharedMemoryRemote(item.id);
                                 setConfirmDeleteId(null);
                               } else {
                                 setConfirmDeleteId(item.id);
@@ -359,6 +390,85 @@ export default function GalleryPage() {
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {previewSavedItem && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            onClick={() => setPreviewSavedItem(null)}
+          >
+            <div className="flex items-center justify-between gap-3" onClick={(e) => e.stopPropagation()}>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white truncate">{previewSavedItem.title}</div>
+                <div className="text-[11px] text-white/60">{previewSavedItem.date}</div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleFavoriteMemory(previewSavedItem.id);
+                    setPreviewSavedItem((prev) => (prev ? { ...prev, favorite: !prev.favorite } : null));
+                  }}
+                  aria-label="Favorite photo"
+                  className="h-10 w-10 rounded-full bg-white/15 flex items-center justify-center text-white"
+                >
+                  <Star
+                    className={`h-4 w-4 ${previewSavedItem.favorite ? 'fill-amber-400 text-amber-400' : 'text-white'}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void downloadMediaToDevice(
+                      previewSavedItem.url,
+                      `ONLYUS-${previewSavedItem.id.slice(0, 8)}.jpg`,
+                      previewSavedItem.storagePath
+                    ).then((ok) => {
+                      pushNotification(
+                        'photo',
+                        ok ? 'Saved to device' : 'Could not download',
+                        ok ? 'Photo saved to your device.' : 'Please try again when online.'
+                      );
+                    });
+                  }}
+                  aria-label="Save photo to device"
+                  className="h-10 px-3.5 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Download className="h-4 w-4" /> Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSavedItem(null)}
+                  aria-label="Close photo"
+                  className="h-10 w-10 rounded-full bg-white/15 flex items-center justify-center text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 flex items-center justify-center overflow-hidden my-3" onClick={(e) => e.stopPropagation()}>
+              <img
+                src={previewSavedItem.url}
+                alt={previewSavedItem.title}
+                onError={() => {
+                  if (previewSavedItem.storagePath) {
+                    void getSignedMediaUrl(previewSavedItem.storagePath, true).then((fresh) => {
+                      if (fresh) {
+                        setRefreshedUrls((prev) => ({ ...prev, [previewSavedItem.id]: fresh }));
+                        setPreviewSavedItem((prev) => (prev ? { ...prev, url: fresh } : null));
+                      }
+                    });
+                  }
+                }}
+                className="max-h-full max-w-full object-contain rounded-xl"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

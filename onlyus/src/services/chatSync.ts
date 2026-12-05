@@ -91,14 +91,24 @@ export async function hydrateSingleMessageMedia(msg: Message): Promise<Message> 
   };
 }
 
-async function hasAuthenticatedSession(): Promise<boolean> {
-  if (!supabase) return false;
+let cachedAuthUid: string | null = null;
+let cachedAuthAt = 0;
+
+async function getAuthenticatedUserId(): Promise<string | null> {
+  if (!supabase) return null;
+  if (cachedAuthUid && Date.now() - cachedAuthAt < 2000) return cachedAuthUid;
   try {
     const { data } = await supabase.auth.getSession();
-    return Boolean(data.session?.user?.id);
+    cachedAuthUid = data.session?.user?.id ?? null;
+    cachedAuthAt = Date.now();
+    return cachedAuthUid;
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function hasAuthenticatedSession(): Promise<boolean> {
+  return Boolean(await getAuthenticatedUserId());
 }
 
 export async function fetchConversationMessages(
@@ -252,13 +262,17 @@ export async function createSharedMemoryRemote(
   conversationId: string,
   authorId: string,
   mem: MemoryItem
-): Promise<void> {
-  if (!supabase || !UUID_RE.test(conversationId) || !UUID_RE.test(authorId) || !(await hasAuthenticatedSession())) return;
+): Promise<{ ok: boolean; error?: string }> {
+  const uid = await getAuthenticatedUserId();
+  if (!supabase || !UUID_RE.test(conversationId) || !uid) {
+    return { ok: false, error: 'Sign in and connect with your partner first.' };
+  }
+  const safeAuthorId = UUID_RE.test(authorId) && authorId === uid ? authorId : uid;
   const id = UUID_RE.test(mem.id) ? mem.id : generateMessageUuid();
-  await supabase.from('shared_memories').upsert({
+  const { error } = await supabase.from('shared_memories').upsert({
     id,
     conversation_id: conversationId,
-    author_id: authorId,
+    author_id: safeAuthorId,
     kind: 'memory',
     title: mem.title.slice(0, 120) || 'Saved Photo',
     body: mem.note || null,
@@ -267,6 +281,13 @@ export async function createSharedMemoryRemote(
     image_url: mem.image_url && !mem.image_url.startsWith('blob:') ? mem.image_url : null,
     is_favorite: Boolean(mem.favorite),
   });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function deleteSharedMemoryRemote(memoryId: string): Promise<void> {
+  if (!supabase || !UUID_RE.test(memoryId) || !(await hasAuthenticatedSession())) return;
+  await supabase.from('shared_memories').delete().eq('id', memoryId);
 }
 
 export async function toggleFavoriteMemoryRemote(memoryId: string, favorite: boolean): Promise<void> {

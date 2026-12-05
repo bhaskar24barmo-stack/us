@@ -10,6 +10,7 @@ export interface SignalingAdapter {
   sendOffer: (sdp: RTCSessionDescriptionInit) => Promise<void>;
   sendAnswer: (sdp: RTCSessionDescriptionInit) => Promise<void>;
   sendIceCandidate: (candidate: RTCIceCandidateInit) => Promise<void>;
+  sendReady?: () => Promise<void>;
   sendHangup?: (reason?: string) => Promise<void>;
 }
 
@@ -31,16 +32,24 @@ export function createSupabaseSignaling(
     onOffer: (sdp: RTCSessionDescriptionInit) => void;
     onAnswer: (sdp: RTCSessionDescriptionInit) => void;
     onIceCandidate: (candidate: RTCIceCandidateInit) => void;
+    onReady?: () => void;
     onHangup: (reason?: string) => void;
   }
 ): { adapter: SignalingAdapter; dispose: () => void } {
   const ch = supabase?.channel(`onlyus-webrtc-${conversationId}`) ?? null;
+  let subscribed = false;
+  const pendingOutbound: Array<Record<string, unknown>> = [];
+
+  const sendImmediate = async (body: Record<string, unknown>) => {
+    if (!ch) return;
+    await ch.send({ type: 'broadcast', event: 'webrtc', payload: { senderId: userId, ...body } });
+  };
 
   if (ch) {
     ch.on('broadcast', { event: 'webrtc' }, ({ payload }) => {
       const p = payload as {
         senderId?: string;
-        type?: 'offer' | 'answer' | 'ice' | 'hangup';
+        type?: 'offer' | 'answer' | 'ice' | 'ready' | 'hangup';
         sdp?: RTCSessionDescriptionInit;
         candidate?: RTCIceCandidateInit;
         reason?: string;
@@ -49,13 +58,26 @@ export function createSupabaseSignaling(
       if (p.type === 'offer' && p.sdp) handlers.onOffer(p.sdp);
       else if (p.type === 'answer' && p.sdp) handlers.onAnswer(p.sdp);
       else if (p.type === 'ice' && p.candidate) handlers.onIceCandidate(p.candidate);
+      else if (p.type === 'ready') handlers.onReady?.();
       else if (p.type === 'hangup') handlers.onHangup(p.reason);
-    }).subscribe();
+    }).subscribe((status) => {
+      subscribed = status === 'SUBSCRIBED';
+      if (subscribed && pendingOutbound.length > 0) {
+        const queued = pendingOutbound.splice(0);
+        for (const msg of queued) {
+          void sendImmediate(msg);
+        }
+      }
+    });
   }
 
   const send = async (body: Record<string, unknown>) => {
     if (!ch) return;
-    await ch.send({ type: 'broadcast', event: 'webrtc', payload: { senderId: userId, ...body } });
+    if (!subscribed) {
+      pendingOutbound.push(body);
+      return;
+    }
+    await sendImmediate(body);
   };
 
   return {
@@ -63,9 +85,12 @@ export function createSupabaseSignaling(
       sendOffer: (sdp) => send({ type: 'offer', sdp }),
       sendAnswer: (sdp) => send({ type: 'answer', sdp }),
       sendIceCandidate: (candidate) => send({ type: 'ice', candidate }),
+      sendReady: () => send({ type: 'ready' }),
       sendHangup: (reason) => send({ type: 'hangup', reason }),
     },
     dispose: () => {
+      subscribed = false;
+      pendingOutbound.length = 0;
       if (ch && supabase) void supabase.removeChannel(ch);
     },
   };
@@ -99,7 +124,8 @@ export class CallSessionController {
 
   createPeerConnection(
     signaling?: SignalingAdapter,
-    onStateChange?: (state: RTCPeerConnectionState) => void
+    onStateChange?: (state: RTCPeerConnectionState) => void,
+    onRemoteStream?: (stream: MediaStream) => void
   ): RTCPeerConnection {
     this.pc = new RTCPeerConnection(getIceConfiguration());
     this.remoteStream = new MediaStream();
@@ -111,9 +137,18 @@ export class CallSessionController {
     }
 
     this.pc.ontrack = (event) => {
-      event.streams[0]?.getTracks().forEach((track) => {
-        this.remoteStream?.addTrack(track);
-      });
+      if (event.streams[0]) {
+        event.streams[0].getTracks().forEach((track) => {
+          if (this.remoteStream && !this.remoteStream.getTracks().some((t) => t.id === track.id)) {
+            this.remoteStream.addTrack(track);
+          }
+        });
+      } else if (event.track && this.remoteStream) {
+        if (!this.remoteStream.getTracks().some((t) => t.id === event.track.id)) {
+          this.remoteStream.addTrack(event.track);
+        }
+      }
+      if (this.remoteStream) onRemoteStream?.(this.remoteStream);
     };
 
     this.pc.onicecandidate = (event) => {

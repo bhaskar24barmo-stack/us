@@ -31,11 +31,18 @@ function backoff() {
   return raw;
 }
 
+let lastSyncedAuthKey = '';
+
 function syncAppStoreUser(session: Session | null) {
   if (session?.user) {
     const user = session.user;
+    const authKey = `${user.id}:${session.access_token.slice(-12)}`;
+    if (lastSyncedAuthKey === authKey) return;
+    lastSyncedAuthKey = authKey;
+
     const store = useAppStore.getState();
-    const existingName = store.profiles.me.display_name;
+    const existing = store.profiles.me;
+    const existingName = existing.display_name;
     const metaName =
       (user.user_metadata?.display_name as string) ||
       (user.user_metadata?.name as string) ||
@@ -43,13 +50,21 @@ function syncAppStoreUser(session: Session | null) {
     const resolvedName =
       existingName && existingName !== 'Bhaskar' && existingName !== 'You' ? existingName : metaName;
 
-    store.signInAsRole('me');
-    store.updateProfile('me', {
-      id: user.id,
-      display_name: resolvedName,
-    });
-    store.completeOnboarding();
+    if (store.currentUserRole !== 'me') {
+      store.signInAsRole('me');
+    }
+    if (existing.id !== user.id || existing.display_name !== resolvedName) {
+      store.updateProfile('me', {
+        id: user.id,
+        display_name: resolvedName,
+      });
+    }
+    if (!store.onboarded) {
+      store.completeOnboarding();
+    }
     void store.hydrateConnectionFromServer();
+  } else {
+    lastSyncedAuthKey = '';
   }
 }
 

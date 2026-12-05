@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkPlus, ChevronLeft, ChevronRight, Download, Heart, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import RealEmoji from '@/components/RealEmoji';
-import { getSignedMediaUrl } from '@/services/mediaStorage';
+import { downloadMediaToDevice, getSignedMediaUrl } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 const VIEWER_REACTIONS = ['❤️', '🔥', '🥹', '💘'];
@@ -61,11 +61,18 @@ export default function MediaViewerModal() {
 
   function handleSaveToPhone() {
     if (!current?.media) return;
-    const a = document.createElement('a');
-    a.href = current.media.url;
-    a.download = `ONLYUS-${current.id}.${current.kind === 'video' ? 'mp4' : 'jpg'}`;
-    a.click();
-    pushNotification('photo', 'Saved to device', 'Downloaded to your device.');
+    const ext = current.kind === 'video' ? 'mp4' : 'jpg';
+    void downloadMediaToDevice(
+      current.media.url,
+      `ONLYUS-${current.id.slice(0, 8)}.${ext}`,
+      current.media.storage_path
+    ).then((ok) => {
+      pushNotification(
+        'photo',
+        ok ? 'Saved to device' : 'Could not download',
+        ok ? 'Downloaded to your device.' : 'Please try again when online.'
+      );
+    });
   }
 
   function handleSaveToGallery() {
@@ -75,6 +82,7 @@ export default function MediaViewerModal() {
       date: current.created_at.slice(0, 10),
       note: current.body || 'Saved from your private chat',
       image_url: current.media.url,
+      storage_path: current.media.storage_path ?? null,
       favorite: true,
     });
     pushNotification('photo', 'Saved to Memories', 'Added to your shared memories gallery.');

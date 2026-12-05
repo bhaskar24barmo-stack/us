@@ -8,6 +8,7 @@ import {
   DEMO_PROFILES,
 } from '@/data/demoData';
 import { playMicroSound } from '@/services/haptics';
+import { broadcastCallSignal, prewarmAudioPlayback } from '@/services/callSignaling';
 import {
   dispatchPartnerPush,
   playSoftChime,
@@ -68,6 +69,12 @@ import type {
 } from '@/types/models';
 
 const STORAGE_KEY = 'onlyus.v5';
+
+let inFlightHydrate: Promise<void> | null = null;
+let lastHydrateAt = 0;
+let inFlightSync: Promise<void> | null = null;
+let lastSyncAt = 0;
+let lastSyncedConvId = '';
 
 export interface ActiveCallSession {
   id: string;
@@ -411,143 +418,156 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     async hydrateConnectionFromServer() {
-      const server = await fetchServerConnectionState();
-      if (!server || !server.authenticated) return;
+      const now = Date.now();
+      if (inFlightHydrate) return inFlightHydrate;
+      if (now - lastHydrateAt < 2500) return;
 
-      const s = get();
-      const role = s.currentUserRole ?? 'me';
-      const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
-      const nextProfiles = { ...s.profiles };
+      inFlightHydrate = (async () => {
+        try {
+          const server = await fetchServerConnectionState();
+          if (!server || !server.authenticated) return;
+          lastHydrateAt = Date.now();
 
-      if (server.me) {
-        const currentMe = nextProfiles[role];
-        const serverName = server.me.display_name;
-        const resolvedName =
-          serverName && serverName !== 'You'
-            ? serverName
-            : currentMe.display_name;
-        nextProfiles[role] = {
-          ...currentMe,
-          id: server.me.id || server.user_id || currentMe.id,
-          display_name: resolvedName,
-          nickname: server.me.nickname ?? currentMe.nickname,
-          avatar_path: server.me.avatar_path !== undefined ? server.me.avatar_path : currentMe.avatar_path,
-          avatar_emoji: server.me.avatar_emoji || currentMe.avatar_emoji,
-          bio: server.me.bio ?? currentMe.bio,
-          status_text: server.me.status_text ?? currentMe.status_text,
-          accent_color: server.me.accent_color || currentMe.accent_color,
-          birthday: server.me.birthday ?? currentMe.birthday,
-          aura_ring: (server.me.aura_ring as Profile['aura_ring']) || currentMe.aura_ring,
-        };
-      }
+          const s = get();
+          const role = s.currentUserRole ?? 'me';
+          const partnerRole: UserRole = role === 'me' ? 'partner' : 'me';
+          const nextProfiles = { ...s.profiles };
 
-      let nextCoupleId: string | null = null;
-      let nextConvId = CONVERSATION_ID;
-      let nextPairCode = '';
-      let nextStatus: ConnectionStatus = 'unpaired';
-      let nextPending: PartnerConnectionRequest | null = null;
-      let nextExpiresAt: string | null = server.invite_expires_at ?? null;
-      let nextWorld = s.world;
-
-      if (server.couple) {
-        nextCoupleId = server.couple.id;
-        nextConvId = server.couple.conversation_id || server.couple.id;
-        nextPairCode = server.couple.pair_code || s.pairCode || '';
-        if (server.couple.started_on) {
-          nextWorld = { ...nextWorld, anniversaryDate: server.couple.started_on };
-        }
-
-        if (server.couple.member_count >= 2 || server.couple.status === 'connected') {
-          nextStatus = 'connected';
-          nextExpiresAt = null;
-          if (server.partner) {
-            nextProfiles[partnerRole] = {
-              ...nextProfiles[partnerRole],
-              id: server.partner.id,
-              role: partnerRole,
-              display_name: server.partner.display_name || nextProfiles[partnerRole].display_name,
-              nickname: server.partner.nickname || '',
-              avatar_path: server.partner.avatar_path,
-              avatar_emoji: server.partner.avatar_emoji || '🌸',
-              bio: server.partner.bio || '',
-              status_text: server.partner.status_text || 'Connected',
-              accent_color: server.partner.accent_color || '#8b5cf6',
-              birthday: server.partner.birthday || '',
-              aura_ring: server.partner.aura_ring || 'heartbeat',
-              online: Boolean(server.partner.online),
-              last_seen: server.partner.last_seen || new Date().toISOString(),
+          if (server.me) {
+            const currentMe = nextProfiles[role];
+            const serverName = server.me.display_name;
+            const resolvedName =
+              serverName && serverName !== 'You'
+                ? serverName
+                : currentMe.display_name;
+            nextProfiles[role] = {
+              ...currentMe,
+              id: server.me.id || server.user_id || currentMe.id,
+              display_name: resolvedName,
+              nickname: server.me.nickname ?? currentMe.nickname,
+              avatar_path: server.me.avatar_path !== undefined ? server.me.avatar_path : currentMe.avatar_path,
+              avatar_emoji: server.me.avatar_emoji || currentMe.avatar_emoji,
+              bio: server.me.bio ?? currentMe.bio,
+              status_text: server.me.status_text ?? currentMe.status_text,
+              accent_color: server.me.accent_color || currentMe.accent_color,
+              birthday: server.me.birthday ?? currentMe.birthday,
+              aura_ring: (server.me.aura_ring as Profile['aura_ring']) || currentMe.aura_ring,
             };
           }
-        } else if (server.incoming_request) {
-          nextStatus = 'approval_pending';
-          nextPending = {
-            id: server.incoming_request.id,
-            coupleId: server.incoming_request.couple_id,
-            requesterId: server.incoming_request.requester_id,
-            code: server.incoming_request.code || nextPairCode,
-            fromName: server.incoming_request.fromName,
-            fromAvatar: server.incoming_request.fromAvatar ?? null,
-            fromEmoji: server.incoming_request.fromEmoji || '💖',
-            fromBio: server.incoming_request.fromBio ?? '',
-            requestedAt: server.incoming_request.requestedAt,
-          };
-        } else if (server.outgoing_request) {
-          nextStatus = 'request_sent';
-        } else if (nextPairCode || server.invite_expires_at) {
-          nextStatus = 'invite_ready';
+
+          let nextCoupleId: string | null = null;
+          let nextConvId = CONVERSATION_ID;
+          let nextPairCode = '';
+          let nextStatus: ConnectionStatus = 'unpaired';
+          let nextPending: PartnerConnectionRequest | null = null;
+          let nextExpiresAt: string | null = server.invite_expires_at ?? null;
+          let nextWorld = s.world;
+
+          if (server.couple) {
+            nextCoupleId = server.couple.id;
+            nextConvId = server.couple.conversation_id || server.couple.id;
+            nextPairCode = server.couple.pair_code || s.pairCode || '';
+            if (server.couple.started_on) {
+              nextWorld = { ...nextWorld, anniversaryDate: server.couple.started_on };
+            }
+
+            if (server.couple.member_count >= 2 || server.couple.status === 'connected') {
+              nextStatus = 'connected';
+              nextExpiresAt = null;
+              if (server.partner) {
+                nextProfiles[partnerRole] = {
+                  ...nextProfiles[partnerRole],
+                  id: server.partner.id,
+                  role: partnerRole,
+                  display_name: server.partner.display_name || nextProfiles[partnerRole].display_name,
+                  nickname: server.partner.nickname || '',
+                  avatar_path: server.partner.avatar_path,
+                  avatar_emoji: server.partner.avatar_emoji || '🌸',
+                  bio: server.partner.bio || '',
+                  status_text: server.partner.status_text || 'Connected',
+                  accent_color: server.partner.accent_color || '#8b5cf6',
+                  birthday: server.partner.birthday || '',
+                  aura_ring: server.partner.aura_ring || 'heartbeat',
+                  online: Boolean(server.partner.online),
+                  last_seen: server.partner.last_seen || new Date().toISOString(),
+                };
+              }
+            } else if (server.incoming_request) {
+              nextStatus = 'approval_pending';
+              nextPending = {
+                id: server.incoming_request.id,
+                coupleId: server.incoming_request.couple_id,
+                requesterId: server.incoming_request.requester_id,
+                code: server.incoming_request.code || nextPairCode,
+                fromName: server.incoming_request.fromName,
+                fromAvatar: server.incoming_request.fromAvatar ?? null,
+                fromEmoji: server.incoming_request.fromEmoji || '💖',
+                fromBio: server.incoming_request.fromBio ?? '',
+                requestedAt: server.incoming_request.requestedAt,
+              };
+            } else if (server.outgoing_request) {
+              nextStatus = 'request_sent';
+            } else if (nextPairCode || server.invite_expires_at) {
+              nextStatus = 'invite_ready';
+            }
+          } else if (server.outgoing_request) {
+            nextStatus = 'request_sent';
+            nextCoupleId = server.outgoing_request.couple_id;
+            nextPairCode = s.pairCode;
+          }
+
+          const justConnected = s.connectionStatus !== 'connected' && nextStatus === 'connected';
+          const gotNewIncoming =
+            nextStatus === 'approval_pending' &&
+            nextPending &&
+            s.pendingRequest?.id !== nextPending.id;
+
+          set({
+            coupleId: nextCoupleId,
+            conversationId: nextConvId,
+            pairCode: nextPairCode,
+            connectionStatus: nextStatus,
+            inviteExpiresAt: nextExpiresAt,
+            pendingRequest: nextPending,
+            profiles: nextProfiles,
+            world: nextWorld,
+            ...(justConnected ? { celebrationTrigger: s.celebrationTrigger + 1 } : {}),
+          });
+          sync({
+            coupleId: nextCoupleId,
+            conversationId: nextConvId,
+            pairCode: nextPairCode,
+            connectionStatus: nextStatus,
+            inviteExpiresAt: nextExpiresAt,
+            pendingRequest: nextPending,
+            profiles: nextProfiles,
+            world: nextWorld,
+          });
+
+          if (gotNewIncoming && nextPending) {
+            get().pushNotification(
+              'love_note',
+              'Partner connection request',
+              `${nextPending.fromName} wants to link spaces with you`,
+              '/us'
+            );
+            void triggerDeviceNotification(
+              'Partner connection request 💕',
+              `${nextPending.fromName} wants to link spaces with you`
+            );
+            playSoftChime('harp');
+            void triggerHeartbeatHaptic();
+          }
+
+          if (nextStatus === 'connected' && (justConnected || lastSyncedConvId !== nextConvId)) {
+            void get().syncRemoteMessages();
+          }
+        } finally {
+          inFlightHydrate = null;
         }
-      } else if (server.outgoing_request) {
-        nextStatus = 'request_sent';
-        nextCoupleId = server.outgoing_request.couple_id;
-        nextPairCode = s.pairCode;
-      }
+      })();
 
-      const justConnected = s.connectionStatus !== 'connected' && nextStatus === 'connected';
-      const gotNewIncoming =
-        nextStatus === 'approval_pending' &&
-        nextPending &&
-        s.pendingRequest?.id !== nextPending.id;
-
-      set({
-        coupleId: nextCoupleId,
-        conversationId: nextConvId,
-        pairCode: nextPairCode,
-        connectionStatus: nextStatus,
-        inviteExpiresAt: nextExpiresAt,
-        pendingRequest: nextPending,
-        profiles: nextProfiles,
-        world: nextWorld,
-        ...(justConnected ? { celebrationTrigger: s.celebrationTrigger + 1 } : {}),
-      });
-      sync({
-        coupleId: nextCoupleId,
-        conversationId: nextConvId,
-        pairCode: nextPairCode,
-        connectionStatus: nextStatus,
-        inviteExpiresAt: nextExpiresAt,
-        pendingRequest: nextPending,
-        profiles: nextProfiles,
-        world: nextWorld,
-      });
-
-      if (gotNewIncoming && nextPending) {
-        get().pushNotification(
-          'love_note',
-          'Partner connection request',
-          `${nextPending.fromName} wants to link spaces with you`,
-          '/us'
-        );
-        void triggerDeviceNotification(
-          'Partner connection request 💕',
-          `${nextPending.fromName} wants to link spaces with you`
-        );
-        playSoftChime('harp');
-        void triggerHeartbeatHaptic();
-      }
-
-      if (nextStatus === 'connected') {
-        void get().syncRemoteMessages();
-      }
+      return inFlightHydrate;
     },
 
     async generatePairingInvite() {
@@ -861,51 +881,63 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     async syncRemoteMessages() {
-      try {
-        const activeConvId = get().conversationId;
-        if (!UUID_RE.test(activeConvId)) return;
-        const [remote, remoteMemories] = await Promise.all([
-          fetchConversationMessages(activeConvId, 80),
-          fetchSharedMemoriesRemote(activeConvId),
-        ]);
-        if (remote && remote.length > 0) {
-          const local = get().messages;
-          const mergedMap = new Map<string, Message>();
-          local.forEach((m) => mergedMap.set(m.client_id || m.id, m));
-          remote.forEach((m) => {
-            const key = m.client_id || m.id;
-            const existing = mergedMap.get(key);
-            mergedMap.set(key, {
-              ...existing,
-              ...m,
-              reactions: m.reactions.length > 0 ? m.reactions : existing?.reactions ?? [],
-              reply_preview: m.reply_preview ?? existing?.reply_preview,
-              status: 'sent',
+      const activeConvId = get().conversationId;
+      if (!UUID_RE.test(activeConvId)) return;
+      if (inFlightSync) return inFlightSync;
+      if (lastSyncedConvId === activeConvId && Date.now() - lastSyncAt < 2500) return;
+
+      inFlightSync = (async () => {
+        try {
+          const [remote, remoteMemories] = await Promise.all([
+            fetchConversationMessages(activeConvId, 80),
+            fetchSharedMemoriesRemote(activeConvId),
+          ]);
+          lastSyncedConvId = activeConvId;
+          lastSyncAt = Date.now();
+          if (remote && remote.length > 0) {
+            const local = get().messages;
+            const mergedMap = new Map<string, Message>();
+            local.forEach((m) => mergedMap.set(m.client_id || m.id, m));
+            remote.forEach((m) => {
+              const key = m.client_id || m.id;
+              const existing = mergedMap.get(key);
+              mergedMap.set(key, {
+                ...existing,
+                ...m,
+                reactions: m.reactions.length > 0 ? m.reactions : existing?.reactions ?? [],
+                reply_preview: m.reply_preview ?? existing?.reply_preview,
+                status: 'sent',
+              });
             });
-          });
-          const merged = Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-          );
-          set({ messages: merged });
-          sync({ messages: merged });
+            const merged = Array.from(mergedMap.values()).sort(
+              (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+            );
+            set({ messages: merged });
+            sync({ messages: merged });
+          }
+          if (remoteMemories && remoteMemories.length > 0) {
+            const curWorld = get().world;
+            const memMap = new Map<string, MemoryItem>();
+            curWorld.memories.forEach((m) => memMap.set(m.id, m));
+            remoteMemories.forEach((m) => memMap.set(m.id, m));
+            const mergedMemories = Array.from(memMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+            const world = { ...curWorld, memories: mergedMemories };
+            set({ world });
+            sync({ world });
+          }
+        } catch (err) {
+          console.warn('Failed to sync remote messages:', err);
+        } finally {
+          inFlightSync = null;
         }
-        if (remoteMemories && remoteMemories.length > 0) {
-          const curWorld = get().world;
-          const memMap = new Map<string, MemoryItem>();
-          curWorld.memories.forEach((m) => memMap.set(m.id, m));
-          remoteMemories.forEach((m) => memMap.set(m.id, m));
-          const mergedMemories = Array.from(memMap.values()).sort((a, b) => b.date.localeCompare(a.date));
-          const world = { ...curWorld, memories: mergedMemories };
-          set({ world });
-          sync({ world });
-        }
-      } catch (err) {
-        console.warn('Failed to sync remote messages:', err);
-      }
+      })();
+
+      return inFlightSync;
     },
 
     updateProfile(role, patch) {
-      const nextProfile = { ...get().profiles[role], ...patch };
+      const prevProfile = get().profiles[role];
+      const nextProfile = { ...prevProfile, ...patch };
       const profiles = {
         ...get().profiles,
         [role]: nextProfile,
@@ -914,7 +946,18 @@ export const useAppStore = create<AppStore>((set, get) => {
       sync({ profiles });
 
       const activeRole = get().currentUserRole ?? 'me';
-      if (role === activeRole && UUID_RE.test(nextProfile.id)) {
+      const hasRemoteChange =
+        patch.display_name !== undefined ||
+        patch.nickname !== undefined ||
+        patch.avatar_path !== undefined ||
+        patch.avatar_emoji !== undefined ||
+        patch.bio !== undefined ||
+        patch.status_text !== undefined ||
+        patch.accent_color !== undefined ||
+        patch.birthday !== undefined ||
+        patch.aura_ring !== undefined ||
+        patch.online !== undefined;
+      if (role === activeRole && UUID_RE.test(nextProfile.id) && hasRemoteChange) {
         void syncProfilePatchToServer(nextProfile.id, patch);
       }
     },
@@ -1255,6 +1298,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     startCall(kind) {
+      prewarmAudioPlayback();
       const id = `call-${Date.now()}`;
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
@@ -1271,14 +1315,12 @@ export const useAppStore = create<AppStore>((set, get) => {
         },
       });
       if (get().settings.soundEffects) playSoftChime('ring');
-      void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(roomKey, {
-          type: 'call:ring',
-          callId: id,
-          kind,
-          fromRole: role,
-          fromUserId: myId,
-        });
+      broadcastCallSignal(roomKey, {
+        type: 'call:ring',
+        callId: id,
+        kind,
+        fromRole: role,
+        fromUserId: myId,
       });
       void dispatchPartnerPush({
         coupleId: get().coupleId || get().conversationId,
@@ -1308,17 +1350,16 @@ export const useAppStore = create<AppStore>((set, get) => {
     acceptCall() {
       const cur = get().activeCall;
       if (!cur) return;
+      prewarmAudioPlayback();
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
       const roomKey = get().coupleId || get().pairCode;
       set({ activeCall: { ...cur, status: 'active', startedAt: Date.now() } });
-      void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(roomKey, {
-          type: 'call:accept',
-          callId: cur.id,
-          fromRole: role,
-          fromUserId: myId,
-        });
+      broadcastCallSignal(roomKey, {
+        type: 'call:accept',
+        callId: cur.id,
+        fromRole: role,
+        fromUserId: myId,
       });
     },
 
@@ -1330,13 +1371,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
       const roomKey = get().coupleId || get().pairCode;
       const convId = get().conversationId;
-      void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(roomKey, {
-          type: 'call:decline',
-          callId: cur.id,
-          fromRole: role,
-          fromUserId: myId,
-        });
+      broadcastCallSignal(roomKey, {
+        type: 'call:decline',
+        callId: cur.id,
+        fromRole: role,
+        fromUserId: myId,
       });
       const entry: Call = {
         id: cur.id,
@@ -1366,13 +1405,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
       const roomKey = get().coupleId || get().pairCode;
       const convId = get().conversationId;
-      void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(roomKey, {
-          type: 'call:end',
-          callId: cur.id,
-          fromRole: role,
-          fromUserId: myId,
-        });
+      broadcastCallSignal(roomKey, {
+        type: 'call:end',
+        callId: cur.id,
+        fromRole: role,
+        fromUserId: myId,
       });
       const duration = cur.startedAt ? Math.max(1, Math.round((Date.now() - cur.startedAt) / 1000)) : 0;
       const entry: Call = {
@@ -1491,7 +1528,11 @@ export const useAppStore = create<AppStore>((set, get) => {
       const world = { ...get().world, memories: [mem, ...get().world.memories] };
       set({ world });
       sync({ world });
-      void createSharedMemoryRemote(convId, authorId, mem);
+      void createSharedMemoryRemote(convId, authorId, mem).then((res) => {
+        if (!res.ok && UUID_RE.test(convId)) {
+          get().pushNotification('photo', 'Cloud save delayed', res.error || 'Could not sync photo to shared gallery.', '/gallery');
+        }
+      });
     },
 
     toggleFavoriteMemory(id) {

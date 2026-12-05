@@ -304,9 +304,13 @@ export default function App() {
           const row = payload.new as Record<string, unknown> | undefined;
           if (!row?.id) return;
           const mapped = mapRowToMessage(row);
-          void hydrateSingleMessageMedia(mapped).then((hydrated) => {
-            useAppStore.getState().receiveLiveMessage(hydrated);
-          });
+          if (mapped.media?.storage_path) {
+            void hydrateSingleMessageMedia(mapped).then((hydrated) => {
+              useAppStore.getState().receiveLiveMessage(hydrated);
+            });
+          } else {
+            useAppStore.getState().receiveLiveMessage(mapped);
+          }
         }
       )
       .on(
@@ -352,8 +356,38 @@ export default function App() {
           table: 'shared_memories',
           filter: `conversation_id=eq.${activeConvId}`,
         },
-        () => {
-          void useAppStore.getState().syncRemoteMessages();
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string } | undefined)?.id;
+            if (oldId) {
+              const cur = useAppStore.getState().world;
+              useAppStore.getState().updateWorld({
+                memories: cur.memories.filter((m) => m.id !== oldId),
+              });
+            }
+            return;
+          }
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row?.id) return;
+          const item = {
+            id: String(row.id),
+            title: String(row.title || 'Shared Memory'),
+            date: String(row.memory_date || new Date().toISOString().slice(0, 10)),
+            note: String(row.body || ''),
+            image_url: String(row.image_url || ''),
+            storage_path: (row.image_path as string | null) ?? null,
+            favorite: Boolean(row.is_favorite),
+            created_by: String(row.author_id || ''),
+          };
+          const cur = useAppStore.getState().world;
+          const exists = cur.memories.some((m) => m.id === item.id);
+          if (exists) {
+            useAppStore.getState().updateWorld({
+              memories: cur.memories.map((m) => (m.id === item.id ? { ...m, ...item, image_url: m.image_url || item.image_url } : m)),
+            });
+          } else {
+            void useAppStore.getState().syncRemoteMessages();
+          }
         }
       )
       .subscribe();

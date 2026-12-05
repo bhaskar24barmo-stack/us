@@ -15,6 +15,21 @@ function resolveTopic(roomKey: string): string {
   return `onlyus-call-${clean || 'local'}`;
 }
 
+export function prewarmAudioPlayback(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (Ctor) {
+      const ctx = new Ctor();
+      void ctx.resume().finally(() => {
+        setTimeout(() => void ctx.close().catch(() => {}), 250);
+      });
+    }
+  } catch {
+    // ignore prewarm errors
+  }
+}
+
 export function broadcastCallSignal(roomKey: string, payload: CallSignalPayload): void {
   if (!roomKey.trim()) return;
   const topic = resolveTopic(roomKey);

@@ -51,7 +51,7 @@ import VoiceRecorderBar from '@/features/chat/VoiceRecorderBar';
 import { StickerCard } from '@/features/stickers/StickerPicker';
 import StickerPicker from '@/features/stickers/StickerPicker';
 import { ANIMATED_GIF_CATALOG } from '@/services/gifs';
-import { flushOutbox, enqueueOutbox } from '@/features/chat/outbox';
+import { flushOutbox, enqueueOutbox, removeOutboxItem } from '@/features/chat/outbox';
 import { generateMessageUuid, sendOutboxMessageToSupabase } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
 import { EmptyState } from '@/design-system/EmptyState';
@@ -289,7 +289,13 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     if (created.is_snap) outboxPayload.is_snap = created.is_snap;
     if (created.reply_preview) outboxPayload.reply_preview = created.reply_preview;
 
-    void enqueueOutbox({
+    // 1. Instant WebSocket broadcast over live room channel
+    if (!(created.media?.isObjectUrl && created.media.url.startsWith('blob:'))) {
+      lastBroadcastedRef.current = created.id;
+      presenceRef.current?.broadcastMessage(created);
+    }
+
+    const outboxItem = {
       client_id: created.client_id,
       conversation_id: created.conversation_id,
       sender_id: created.sender_id,
@@ -298,10 +304,28 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       reply_to_id: created.reply_to_id,
       expires_at: created.expires_at,
       payload: outboxPayload,
-      status: 'pending',
+      status: 'pending' as const,
       attempts: 0,
       created_at: created.created_at,
-    }).then(() => flushOutbox(sendOutboxMessageToSupabase));
+    };
+
+    // 2. Direct low-latency Supabase upsert + IndexedDB fallback only if offline or failed
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (isOffline) {
+      void enqueueOutbox(outboxItem);
+    } else {
+      void sendOutboxMessageToSupabase(outboxItem).then((res) => {
+        if (res.ok) {
+          patchMessageMedia(created.client_id, {
+            url: created.media?.url || '',
+            status: 'sent',
+          });
+          void removeOutboxItem(created.client_id);
+        } else {
+          void enqueueOutbox(outboxItem);
+        }
+      });
+    }
     return created;
   }
 
@@ -1800,9 +1824,31 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     className="aspect-square rounded-lg overflow-hidden surface-card hover:opacity-90 transition-opacity"
                   >
                     {m.kind === 'video' ? (
-                      <video src={m.media!.url} className="h-full w-full object-cover" muted />
+                      <video
+                        src={m.media!.url}
+                        onError={() => {
+                          if (m.media?.storage_path) {
+                            void getSignedMediaUrl(m.media.storage_path, true).then((fresh) => {
+                              if (fresh) patchMessageMedia(m.id, { url: fresh, isObjectUrl: false });
+                            });
+                          }
+                        }}
+                        className="h-full w-full object-cover"
+                        muted
+                      />
                     ) : (
-                      <img src={m.media!.url} alt={m.media?.caption || 'Shared photo'} className="h-full w-full object-cover" />
+                      <img
+                        src={m.media!.url}
+                        alt={m.media?.caption || 'Shared photo'}
+                        onError={() => {
+                          if (m.media?.storage_path) {
+                            void getSignedMediaUrl(m.media.storage_path, true).then((fresh) => {
+                              if (fresh) patchMessageMedia(m.id, { url: fresh, isObjectUrl: false });
+                            });
+                          }
+                        }}
+                        className="h-full w-full object-cover"
+                      />
                     )}
                   </button>
                 ))}
@@ -1851,6 +1897,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               date: new Date().toISOString().slice(0, 10),
               note: 'Saved from private snap',
               image_url: snap.media.url,
+              storage_path: snap.media.storage_path ?? null,
               favorite: true,
             });
             toggleSaveInChat(snap.id);

@@ -1,6 +1,9 @@
-import { LocalVideoTrack, RemoteTrack, Room, RoomEvent, Track } from 'livekit-client';
+import { Capacitor } from '@capacitor/core';
+import { createLocalAudioTrack, LocalVideoTrack, RemoteTrack, Room, RoomEvent, Track } from 'livekit-client';
 import { supabase } from '@/lib/supabase';
 import type { CallKind } from '@/types/models';
+
+const FALLBACK_WEB_ORIGIN = 'https://onlyus-nu.vercel.app';
 
 export interface LiveKitConfig {
   url: string | null;
@@ -12,12 +15,15 @@ export interface LiveKitRoomStatus {
   mode: 'simulated' | 'livekit';
   roomName: string;
   connectionState: 'disconnected' | 'connecting' | 'connected';
+  micActive?: boolean;
+  error?: string;
 }
 
 export interface LiveKitConnectCallbacks {
   onRemoteVideo?: (el: HTMLMediaElement | null) => void;
   onLocalStream?: (stream: MediaStream | null) => void;
   onAudioPlaybackChanged?: (canPlayback: boolean) => void;
+  onError?: (message: string) => void;
 }
 
 export function getLiveKitConfig(): LiveKitConfig {
@@ -55,8 +61,12 @@ async function fetchLiveKitToken(
   }
 
   try {
+    const resolvedEndpoint =
+      tokenEndpoint.startsWith('/') && Capacitor.isNativePlatform()
+        ? `${FALLBACK_WEB_ORIGIN}${tokenEndpoint}`
+        : tokenEndpoint;
     const res = await fetch(
-      `${tokenEndpoint}?room=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(identity)}`
+      `${resolvedEndpoint}?room=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(identity)}`
     );
     if (!res.ok) return null;
     const data = (await res.json()) as { token?: string; url?: string };
@@ -88,6 +98,7 @@ export class LiveKitCallAdapter {
       mode: configured ? 'livekit' : 'simulated',
       roomName: this.roomName,
       connectionState: this.state,
+      micActive: Boolean(this.room?.localParticipant.audioTrackPublications.size),
     };
   }
 
@@ -109,8 +120,8 @@ export class LiveKitCallAdapter {
 
     if (track.kind === Track.Kind.Audio && el instanceof HTMLAudioElement) {
       el.muted = !this.speakerEnabled;
-      el.volume = this.speakerEnabled ? 1 : 0.2;
-      el.style.display = 'none';
+      el.volume = this.speakerEnabled ? 1 : 0.25;
+      el.className = 'sr-only pointer-events-none';
       document.body.appendChild(el);
       this.remoteAudioEls.push(el);
       void el.play().catch(() => {
@@ -143,28 +154,28 @@ export class LiveKitCallAdapter {
 
     const cfg = getLiveKitConfig();
     if (!cfg.configured || !cfg.url || !cfg.tokenEndpoint) {
-      this.state = 'connected';
-      return this.getStatus();
+      this.state = 'disconnected';
+      return { mode: 'simulated', roomName: this.roomName, connectionState: 'disconnected' };
     }
 
     this.state = 'connecting';
     try {
       const data = await fetchLiveKitToken(cfg.tokenEndpoint, this.roomName, identity);
-      if (!data?.token) throw new Error('Missing LiveKit token');
+      if (!data?.token) {
+        throw new Error('Could not obtain LiveKit call token');
+      }
 
       const room = new Room({
         adaptiveStream: true,
         dynacast: true,
-        audioCaptureDefaults: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
       });
       this.room = room;
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
         this.attachRemoteTrack(track, callbacks.onRemoteVideo);
+        if (track.kind === Track.Kind.Audio) {
+          void room.startAudio().catch(() => {});
+        }
       });
 
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
@@ -187,7 +198,6 @@ export class LiveKitCallAdapter {
 
       await room.connect(data.url || cfg.url, data.token);
 
-      // Attach any already-subscribed remote audio/video tracks
       for (const participant of room.remoteParticipants.values()) {
         for (const pub of participant.trackPublications.values()) {
           if (pub.isSubscribed && pub.track) {
@@ -196,30 +206,54 @@ export class LiveKitCallAdapter {
         }
       }
 
-      // Attempt browser audio unlock right after connecting
       await room.startAudio().catch(() => {});
       callbacks.onAudioPlaybackChanged?.(room.canPlaybackAudio);
 
+      let micActive = false;
       try {
         await room.localParticipant.setMicrophoneEnabled(true);
+        micActive = room.localParticipant.audioTrackPublications.size > 0;
       } catch {
-        // Microphone capture may be unavailable or denied
+        micActive = false;
+      }
+
+      if (!micActive) {
+        try {
+          const fallbackTrack = await createLocalAudioTrack();
+          await room.localParticipant.publishTrack(fallbackTrack);
+          micActive = true;
+        } catch (micErr) {
+          callbacks.onError?.(
+            micErr instanceof Error ? `Mic unavailable: ${micErr.message}` : 'Microphone permission denied.'
+          );
+        }
       }
 
       if (kind === 'video') {
         try {
           await room.localParticipant.setCameraEnabled(true);
         } catch {
-          // Camera capture may be unavailable or denied
+          // Camera permission may be denied; keep voice active
         }
       }
 
       callbacks.onLocalStream?.(this.buildLocalMediaStream(room));
       this.state = 'connected';
-    } catch {
+      return {
+        mode: 'livekit',
+        roomName: this.roomName,
+        connectionState: 'connected',
+        micActive,
+      };
+    } catch (err) {
       this.state = 'disconnected';
+      return {
+        mode: 'livekit',
+        roomName: this.roomName,
+        connectionState: 'disconnected',
+        error: err instanceof Error ? err.message : 'LiveKit connection failed',
+      };
     }
-    return this.getStatus();
   }
 
   async unlockAudio(): Promise<boolean> {
@@ -227,11 +261,11 @@ export class LiveKitCallAdapter {
     try {
       await this.room.startAudio();
     } catch {
-      // ignore autoplay errors until next user tap
+      // ignore autoplay error
     }
     for (const el of this.remoteAudioEls) {
       el.muted = !this.speakerEnabled;
-      el.volume = this.speakerEnabled ? 1 : 0.2;
+      el.volume = this.speakerEnabled ? 1 : 0.25;
       void el.play().catch(() => {});
     }
     const ok = this.room.canPlaybackAudio;
@@ -243,7 +277,7 @@ export class LiveKitCallAdapter {
     this.speakerEnabled = enabled;
     for (const el of this.remoteAudioEls) {
       el.muted = !enabled;
-      el.volume = enabled ? 1 : 0.2;
+      el.volume = enabled ? 1 : 0.25;
       if (enabled && el.paused) {
         void el.play().catch(() => {});
       }

@@ -54,6 +54,8 @@ export class OpenPresenceClient {
   private onIncomingMessage?: (msg: Message) => void;
   private bc: BroadcastChannel | null = null;
   private channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+  private subscribed = false;
+  private lastTypingState: boolean | null = null;
   private invisible = false;
 
   constructor(
@@ -154,12 +156,13 @@ export class OpenPresenceClient {
             }
           })
           .subscribe(async (status) => {
-            if (status === 'SUBSCRIBED' && this.channel) {
+            this.subscribed = status === 'SUBSCRIBED';
+            if (this.subscribed && this.channel) {
               await this.channel.track({
                 userId: this.myPresenceKey,
                 online: !this.invisible,
                 lastSeen: new Date().toISOString(),
-                typing: false,
+                typing: Boolean(this.lastTypingState),
                 inChat,
               });
             }
@@ -172,7 +175,7 @@ export class OpenPresenceClient {
 
   broadcastMessage(msg: Message): void {
     this.bc?.postMessage({ type: 'message', role: this.role, senderId: this.myPresenceKey, msg });
-    if (this.channel) {
+    if (this.channel && this.subscribed) {
       void this.channel.send({
         type: 'broadcast',
         event: 'chat_message',
@@ -182,9 +185,10 @@ export class OpenPresenceClient {
   }
 
   setInvisible(invisible: boolean, inChat = true): void {
+    if (this.invisible === invisible) return;
     this.invisible = invisible;
     this.publishBroadcast(inChat, false);
-    if (this.channel) {
+    if (this.channel && this.subscribed) {
       void this.channel.track({
         userId: this.myPresenceKey,
         online: !invisible,
@@ -196,8 +200,10 @@ export class OpenPresenceClient {
   }
 
   setTyping(typing: boolean, inChat = true): void {
+    if (this.lastTypingState === typing) return;
+    this.lastTypingState = typing;
     this.publishBroadcast(inChat, typing);
-    if (this.channel) {
+    if (this.channel && this.subscribed) {
       void this.channel.track({
         userId: this.myPresenceKey,
         online: !this.invisible,
@@ -224,6 +230,8 @@ export class OpenPresenceClient {
   }
 
   stop(): void {
+    this.subscribed = false;
+    this.lastTypingState = null;
     this.bc?.close();
     this.bc = null;
     if (this.channel && supabase) {
