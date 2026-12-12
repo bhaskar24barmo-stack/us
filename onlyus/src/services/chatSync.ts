@@ -138,10 +138,14 @@ export async function fetchConversationMessages(
 export async function sendOutboxMessageToSupabase(
   item: OutboxItem
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase || !(await hasAuthenticatedSession())) return { ok: true };
-  if (!UUID_RE.test(item.conversation_id) || !UUID_RE.test(item.sender_id)) {
+  if (!UUID_RE.test(item.conversation_id)) {
     return { ok: true };
   }
+  const uid = await getAuthenticatedUserId();
+  if (!supabase || !uid) {
+    return { ok: false, error: 'Sign in to sync messages with your partner.' };
+  }
+  const safeSenderId = UUID_RE.test(item.sender_id) && item.sender_id === uid ? item.sender_id : uid;
 
   const allowedKinds = [
     'text',
@@ -164,7 +168,7 @@ export async function sendOutboxMessageToSupabase(
   const baseRow = {
     id: rowId,
     conversation_id: item.conversation_id,
-    sender_id: item.sender_id,
+    sender_id: safeSenderId,
     client_id: item.client_id,
     kind: safeKind,
     body: item.body,
@@ -269,7 +273,7 @@ export async function createSharedMemoryRemote(
   }
   const safeAuthorId = UUID_RE.test(authorId) && authorId === uid ? authorId : uid;
   const id = UUID_RE.test(mem.id) ? mem.id : generateMessageUuid();
-  const { error } = await supabase.from('shared_memories').upsert({
+  const baseMemory = {
     id,
     conversation_id: conversationId,
     author_id: safeAuthorId,
@@ -277,10 +281,17 @@ export async function createSharedMemoryRemote(
     title: mem.title.slice(0, 120) || 'Saved Photo',
     body: mem.note || null,
     memory_date: mem.date || new Date().toISOString().slice(0, 10),
+    is_favorite: Boolean(mem.favorite),
+  };
+  let { error } = await supabase.from('shared_memories').upsert({
+    ...baseMemory,
     image_path: mem.storage_path ?? null,
     image_url: mem.image_url && !mem.image_url.startsWith('blob:') ? mem.image_url : null,
-    is_favorite: Boolean(mem.favorite),
   });
+  if (error && /image_path|image_url|column/i.test(error.message)) {
+    const fallbackRes = await supabase.from('shared_memories').upsert(baseMemory);
+    error = fallbackRes.error;
+  }
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }

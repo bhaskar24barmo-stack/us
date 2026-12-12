@@ -87,6 +87,7 @@ export class LiveKitCallAdapter {
   private remoteAudioEls: HTMLAudioElement[] = [];
   private speakerEnabled = true;
   private audioCb: ((canPlayback: boolean) => void) | undefined;
+  private disposed = false;
 
   constructor(roomName = 'onlyus-private-room') {
     this.roomName = roomName;
@@ -159,8 +160,13 @@ export class LiveKitCallAdapter {
     }
 
     this.state = 'connecting';
+    this.disposed = false;
     try {
       const data = await fetchLiveKitToken(cfg.tokenEndpoint, this.roomName, identity);
+      if (this.disposed) {
+        this.state = 'disconnected';
+        return { mode: 'livekit', roomName: this.roomName, connectionState: 'disconnected' };
+      }
       if (!data?.token) {
         throw new Error('Could not obtain LiveKit call token');
       }
@@ -172,9 +178,13 @@ export class LiveKitCallAdapter {
       this.room = room;
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (this.disposed) return;
         this.attachRemoteTrack(track, callbacks.onRemoteVideo);
         if (track.kind === Track.Kind.Audio) {
-          void room.startAudio().catch(() => {});
+          void room
+            .startAudio()
+            .then(() => callbacks.onAudioPlaybackChanged?.(room.canPlaybackAudio))
+            .catch(() => {});
         }
       });
 
@@ -197,6 +207,12 @@ export class LiveKitCallAdapter {
       });
 
       await room.connect(data.url || cfg.url, data.token);
+      if (this.disposed) {
+        void room.disconnect();
+        this.room = null;
+        this.state = 'disconnected';
+        return { mode: 'livekit', roomName: this.roomName, connectionState: 'disconnected' };
+      }
 
       for (const participant of room.remoteParticipants.values()) {
         for (const pub of participant.trackPublications.values()) {
@@ -301,6 +317,7 @@ export class LiveKitCallAdapter {
   }
 
   disconnect(): void {
+    this.disposed = true;
     this.attachedEls.forEach((el) => el.remove());
     this.attachedEls = [];
     this.remoteAudioEls = [];

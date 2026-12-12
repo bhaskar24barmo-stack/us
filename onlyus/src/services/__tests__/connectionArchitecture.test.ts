@@ -6,9 +6,11 @@ import {
   clearPendingMediaBlob,
   consumePendingMediaBlob,
   detectChatMediaKind,
+  detectChatMediaKindAsync,
   registerPendingMediaBlob,
   resolveDownloadFilename,
   validateMediaFile,
+  validateMediaFileAsync,
 } from '@/services/mediaStorage';
 import { OpenPresenceClient } from '@/services/presence';
 import { useAppStore } from '@/stores/useAppStore';
@@ -228,5 +230,25 @@ describe('Unified connection architecture', () => {
     expect(consumePendingMediaBlob('retry-id-1')).toBe(blob);
     clearPendingMediaBlob('retry-id-1');
     expect(consumePendingMediaBlob('retry-id-1')).toBeNull();
+  });
+
+  it('sniffs JPEG and PNG magic bytes for extensionless Android picker files', async () => {
+    const extensionlessJpeg = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])], '1000045123', {
+      type: '',
+    });
+    const extensionlessPng = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      'photo_item',
+      { type: 'application/octet-stream' }
+    );
+
+    expect(await detectChatMediaKindAsync(extensionlessJpeg)).toBe('image');
+    const jpegCheck = await validateMediaFileAsync(extensionlessJpeg);
+    expect(jpegCheck.ok).toBe(true);
+    if (jpegCheck.ok) expect(jpegCheck.mimeType).toBe('image/jpeg');
+
+    const pngCheck = await validateMediaFileAsync(extensionlessPng);
+    expect(pngCheck.ok).toBe(true);
+    if (pngCheck.ok) expect(pngCheck.mimeType).toBe('image/png');
   });
 });

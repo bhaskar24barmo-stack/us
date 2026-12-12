@@ -60,11 +60,64 @@ export interface ValidatedUpload {
 
 export function normalizeMediaMime(rawMime: string, fileName?: string): string {
   const cleaned = rawMime.split(';')[0].trim().toLowerCase();
-  if (cleaned === 'image/jpg') return 'image/jpeg';
-  if (cleaned) return cleaned;
+  if (cleaned === 'image/jpg' || cleaned === 'image/pjpeg') return 'image/jpeg';
+  if (cleaned === 'image/x-png') return 'image/png';
+  if (cleaned === 'audio/m4a') return 'audio/mp4';
+  if (cleaned && cleaned !== 'application/octet-stream') return cleaned;
   if (fileName) {
     const ext = fileName.split('.').pop()?.trim().toLowerCase() || '';
     if (EXT_TO_MIME[ext]) return EXT_TO_MIME[ext];
+  }
+  return '';
+}
+
+async function readBlobHeaderBytes(blob: Blob, byteCount = 16): Promise<Uint8Array> {
+  const head = typeof blob.slice === 'function' ? blob.slice(0, byteCount) : blob;
+  if (typeof head.arrayBuffer === 'function') {
+    const buf = await head.arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  if (typeof FileReader !== 'undefined') {
+    const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(new Error('Failed to read blob bytes'));
+      reader.readAsArrayBuffer(head);
+    });
+    return new Uint8Array(buf);
+  }
+  return new Uint8Array(0);
+}
+
+export async function sniffMediaMimeFromBlob(blob: Blob): Promise<string> {
+  try {
+    if (blob.size < 4) return '';
+    const b = await readBlobHeaderBytes(blob, 16);
+    if (b.length < 4) return '';
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
+    if (
+      b.length >= 12 &&
+      b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+    ) {
+      return 'image/webp';
+    }
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) {
+      return blob.type?.startsWith('audio/') ? 'audio/webm' : 'video/webm';
+    }
+    if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+      const brand = String.fromCharCode(b[8], b[9], b[10], b[11]).toLowerCase();
+      if (brand === 'heic' || brand === 'heix' || brand === 'hevc') return 'image/heic';
+      if (brand === 'heif' || brand === 'mif1') return 'image/heif';
+      if (brand === 'avif') return 'image/avif';
+      if (brand === 'm4a ') return 'audio/mp4';
+      if (brand === 'qt  ') return 'video/quicktime';
+      return 'video/mp4';
+    }
+  } catch {
+    // ignore header sniff error
   }
   return '';
 }
@@ -73,6 +126,15 @@ export function detectChatMediaKind(file: File): 'image' | 'video' | null {
   const mime = normalizeMediaMime(file.type || '', file.name);
   if (mime.startsWith('image/')) return 'image';
   if (mime.startsWith('video/')) return 'video';
+  return null;
+}
+
+export async function detectChatMediaKindAsync(file: File): Promise<'image' | 'video' | null> {
+  const syncKind = detectChatMediaKind(file);
+  if (syncKind) return syncKind;
+  const sniffed = await sniffMediaMimeFromBlob(file);
+  if (sniffed.startsWith('image/')) return 'image';
+  if (sniffed.startsWith('video/')) return 'video';
   return null;
 }
 
@@ -110,6 +172,17 @@ export function validateMediaFile(
     };
   }
   return { ok: true, mimeType: mime, sizeBytes: file.size };
+}
+
+export async function validateMediaFileAsync(
+  file: Blob,
+  mimeOverride?: string
+): Promise<ValidatedUpload | { ok: false; error: string }> {
+  const syncCheck = validateMediaFile(file, mimeOverride);
+  if (syncCheck.ok) return syncCheck;
+  const sniffed = await sniffMediaMimeFromBlob(file);
+  if (!sniffed) return syncCheck;
+  return validateMediaFile(file, sniffed);
 }
 
 export async function getSignedMediaUrl(storagePath: string, forceRefresh = false): Promise<string | null> {
@@ -196,7 +269,7 @@ export async function uploadPrivateMedia(params: {
 }): Promise<
   { storagePath: string; signedUrl: string; mimeType: string; sizeBytes: number } | { error: string }
 > {
-  const check = validateMediaFile(params.file, params.mimeOverride);
+  const check = await validateMediaFileAsync(params.file, params.mimeOverride);
   if (!check.ok) return { error: check.error };
   if (!supabase) return { error: 'Supabase Storage is not configured.' };
   if (!UUID_RE.test(params.conversationId)) {

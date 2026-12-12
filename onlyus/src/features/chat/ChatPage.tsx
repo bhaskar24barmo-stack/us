@@ -41,7 +41,7 @@ import { useNavigate } from 'react-router-dom';
 import { CONVERSATION_ID, STICKER_CATALOG } from '@/data/demoData';
 import {
   clearPendingMediaBlob,
-  detectChatMediaKind,
+  detectChatMediaKindAsync,
   getSignedMediaUrl,
   registerPendingMediaBlob,
   uploadPrivateMedia,
@@ -179,7 +179,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [dragOver, setDragOver] = useState(false);
   const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
-  const attemptedRefreshRef = useRef<Set<string>>(new Set());
+  const attemptedRefreshRef = useRef<Map<string, number>>(new Map());
 
   const presenceRef = useRef<OpenPresenceClient | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -403,14 +403,6 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
           const permanentUrl = 'signedUrl' in res ? res.signedUrl : attach.url;
           const storagePath = 'storagePath' in res ? res.storagePath : undefined;
 
-          patchMessageMedia(clientId, {
-            url: permanentUrl,
-            storage_path: storagePath,
-            isObjectUrl: !('signedUrl' in res),
-            status: 'sent',
-            lastError: undefined,
-          });
-
           const finalizedMedia = {
             id: mediaId,
             type: attach.type,
@@ -419,13 +411,8 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
             caption: trimmed || attach.name,
             isObjectUrl: !('signedUrl' in res),
           };
-          presenceRef.current?.broadcastMessage({
-            ...created,
-            media: finalizedMedia,
-            status: 'sent',
-          });
 
-          await enqueueOutbox({
+          const outboxItem = {
             client_id: clientId,
             conversation_id: activeConversationId,
             sender_id: me.id,
@@ -443,11 +430,37 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
               },
               ...(created.reply_preview ? { reply_preview: created.reply_preview } : {}),
             },
-            status: 'pending',
+            status: 'pending' as const,
             attempts: 0,
             created_at: created.created_at,
-          });
-          await flushOutbox(sendOutboxMessageToSupabase);
+          };
+
+          const dbRes = await sendOutboxMessageToSupabase(outboxItem);
+          if (dbRes.ok) {
+            patchMessageMedia(clientId, {
+              url: permanentUrl,
+              storage_path: storagePath,
+              isObjectUrl: !('signedUrl' in res),
+              status: 'sent',
+              lastError: undefined,
+            });
+            presenceRef.current?.broadcastMessage({
+              ...created,
+              media: finalizedMedia,
+              status: 'sent',
+            });
+            void removeOutboxItem(clientId);
+          } else {
+            await enqueueOutbox(outboxItem);
+            patchMessageMedia(clientId, {
+              url: permanentUrl,
+              storage_path: storagePath,
+              isObjectUrl: !('signedUrl' in res),
+              status: 'failed',
+              lastError: dbRes.error || 'Could not sync photo to chat.',
+            });
+            pushNotification('photo', 'Photo sync delayed', dbRes.error || 'Tap Failed on the photo to retry.', '/chats');
+          }
         } catch (err) {
           console.warn('Media upload to Supabase error:', err);
           patchMessageMedia(clientId, {
@@ -485,8 +498,8 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     setPickerOpen(false);
   }
 
-  function attachMediaFile(file: File) {
-    const kind = detectChatMediaKind(file);
+  async function attachMediaFile(file: File) {
+    const kind = await detectChatMediaKindAsync(file);
     if (!kind) {
       pushNotification('photo', 'Unsupported file', 'Please choose a photo (JPG, PNG, WebP, HEIC, GIF) or video (MP4, MOV, WebM).');
       return;
@@ -499,7 +512,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   function handleFileAttach(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    attachMediaFile(file);
+    void attachMediaFile(file);
     e.target.value = '';
   }
 
@@ -508,7 +521,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     const file = item?.getAsFile();
     if (file) {
       e.preventDefault();
-      attachMediaFile(file);
+      void attachMediaFile(file);
     }
   }
 
@@ -530,7 +543,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
         e.preventDefault();
         setDragOver(false);
         const file = e.dataTransfer?.files?.[0];
-        if (file) attachMediaFile(file);
+        if (file) void attachMediaFile(file);
       }}
       className="flex h-full relative select-none bg-[var(--surface-canvas)] overflow-hidden"
     >
@@ -970,10 +983,12 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                                   src={msg.media.url}
                                   alt={msg.media.caption || 'Shared photo'}
                                   onError={() => {
-                                    if (msg.media?.storage_path && !attemptedRefreshRef.current.has(msg.id)) {
-                                      attemptedRefreshRef.current.add(msg.id);
+                                    const lastTry = attemptedRefreshRef.current.get(msg.id) ?? 0;
+                                    if (msg.media?.storage_path && Date.now() - lastTry > 20_000) {
+                                      attemptedRefreshRef.current.set(msg.id, Date.now());
                                       void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
                                         if (fresh) {
+                                          setFailedMediaIds((prev) => ({ ...prev, [msg.id]: false }));
                                           patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
                                         } else {
                                           setFailedMediaIds((prev) => ({ ...prev, [msg.id]: true }));
@@ -990,8 +1005,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                               <video
                                 src={msg.media.url}
                                 onError={() => {
-                                  if (msg.media?.storage_path && !attemptedRefreshRef.current.has(msg.id)) {
-                                    attemptedRefreshRef.current.add(msg.id);
+                                  const lastTry = attemptedRefreshRef.current.get(msg.id) ?? 0;
+                                  if (msg.media?.storage_path && Date.now() - lastTry > 20_000) {
+                                    attemptedRefreshRef.current.set(msg.id, Date.now());
                                     void getSignedMediaUrl(msg.media.storage_path, true).then((fresh) => {
                                       if (fresh) {
                                         patchMessageMedia(msg.id, { url: fresh, isObjectUrl: false });
@@ -1910,8 +1926,9 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                         alt={m.media?.caption || 'Shared photo'}
                         onError={() => {
                           const sidebarKey = `side-${m.id}`;
-                          if (m.media?.storage_path && !attemptedRefreshRef.current.has(sidebarKey)) {
-                            attemptedRefreshRef.current.add(sidebarKey);
+                          const lastTry = attemptedRefreshRef.current.get(sidebarKey) ?? 0;
+                          if (m.media?.storage_path && Date.now() - lastTry > 20_000) {
+                            attemptedRefreshRef.current.set(sidebarKey, Date.now());
                             void getSignedMediaUrl(m.media.storage_path, true).then((fresh) => {
                               if (fresh) patchMessageMedia(m.id, { url: fresh, isObjectUrl: false });
                             });

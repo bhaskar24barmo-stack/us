@@ -5,9 +5,10 @@ export type CallSignalPayload =
   | { type: 'call:ring'; callId: string; kind: CallKind; fromRole: UserRole; fromUserId?: string }
   | { type: 'call:accept'; callId: string; fromRole: UserRole; fromUserId?: string }
   | { type: 'call:decline'; callId: string; fromRole: UserRole; fromUserId?: string }
-  | { type: 'call:end'; callId: string; fromRole: UserRole; fromUserId?: string };
+  | { type: 'call:end'; callId: string; fromRole: UserRole; fromUserId?: string }
+  | { type: 'call:fallback-p2p'; callId: string; fromRole: UserRole; fromUserId?: string };
 
-const activeChannels = new Map<string, ReturnType<NonNullable<typeof supabase>['channel']>>();
+const activeChannels = new Map<string, { channel: ReturnType<NonNullable<typeof supabase>['channel']>; subscribed: boolean }>();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function resolveTopic(roomKey: string): string {
@@ -45,18 +46,32 @@ export function broadcastCallSignal(roomKey: string, payload: CallSignalPayload)
   }
 
   if (supabase) {
-    const ch = activeChannels.get(topic);
-    if (ch) {
-      void ch.send({ type: 'broadcast', event: 'call-signal', payload });
+    const entry = activeChannels.get(topic);
+    if (entry) {
+      if (entry.subscribed) {
+        void entry.channel.send({ type: 'broadcast', event: 'call-signal', payload });
+      } else if ('httpSend' in entry.channel && typeof entry.channel.httpSend === 'function') {
+        void entry.channel.httpSend('call-signal', payload).catch(() => {
+          void entry.channel.send({ type: 'broadcast', event: 'call-signal', payload });
+        });
+      } else {
+        void entry.channel.send({ type: 'broadcast', event: 'call-signal', payload });
+      }
     } else {
       const temp = supabase.channel(topic);
-      temp.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          void temp.send({ type: 'broadcast', event: 'call-signal', payload }).finally(() => {
-            void supabase?.removeChannel(temp);
-          });
-        }
-      });
+      if ('httpSend' in temp && typeof temp.httpSend === 'function') {
+        void temp.httpSend('call-signal', payload).finally(() => {
+          void supabase?.removeChannel(temp);
+        });
+      } else {
+        temp.subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            void temp.send({ type: 'broadcast', event: 'call-signal', payload }).finally(() => {
+              void supabase?.removeChannel(temp);
+            });
+          }
+        });
+      }
     }
   }
 }
@@ -93,19 +108,26 @@ export function subscribeCallSignals(
 
   let sbChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
   if (supabase) {
-    sbChannel = supabase
-      .channel(topic)
+    const entry: { channel: ReturnType<NonNullable<typeof supabase>['channel']>; subscribed: boolean } = {
+      channel: supabase.channel(topic),
+      subscribed: false,
+    };
+    sbChannel = entry.channel;
+    activeChannels.set(topic, entry);
+    sbChannel
       .on('broadcast', { event: 'call-signal' }, ({ payload }) => {
         handle(payload as CallSignalPayload);
       })
-      .subscribe();
-    activeChannels.set(topic, sbChannel);
+      .subscribe((status) => {
+        entry.subscribed = status === 'SUBSCRIBED';
+      });
   }
 
   return () => {
     bc?.close();
     if (sbChannel && supabase) {
-      activeChannels.delete(topic);
+      const cur = activeChannels.get(topic);
+      if (cur?.channel === sbChannel) activeChannels.delete(topic);
       void supabase.removeChannel(sbChannel);
     }
   };

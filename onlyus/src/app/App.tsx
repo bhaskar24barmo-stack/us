@@ -420,13 +420,14 @@ export default function App() {
       .subscribe();
 
     return () => {
-      void ch.unsubscribe();
+      if (supabase) void supabase.removeChannel(ch);
+      else void ch.unsubscribe();
     };
   }, [currentUserRole, onboarded, pairCode, conversationId]);
 
   useEffect(() => {
     if (!currentUserRole || !onboarded) return;
-    const callRoomKey = coupleId || pairCode;
+    const callRoomKey = coupleId || pairCode || conversationId;
     return subscribeCallSignals(
       callRoomKey,
       currentUserRole,
@@ -457,6 +458,12 @@ export default function App() {
               activeCall: { ...state.activeCall, status: 'active', startedAt: Date.now() },
             });
           }
+        } else if (signal.type === 'call:fallback-p2p') {
+          if (state.activeCall?.id === signal.callId && !state.activeCall.forceP2P) {
+            useAppStore.setState({
+              activeCall: { ...state.activeCall, forceP2P: true },
+            });
+          }
         } else if (signal.type === 'call:decline' || signal.type === 'call:end') {
           void cancelCallNotification();
           if (state.activeCall?.id === signal.callId) {
@@ -466,7 +473,7 @@ export default function App() {
       },
       myId
     );
-  }, [currentUserRole, onboarded, coupleId, pairCode, myId]);
+  }, [currentUserRole, onboarded, coupleId, pairCode, conversationId, myId]);
 
   // Authoritative Supabase Realtime sync for pairing requests, partner profile & presence
   useEffect(() => {

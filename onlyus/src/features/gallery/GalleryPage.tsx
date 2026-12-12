@@ -15,7 +15,7 @@ import {
   getSignedMediaUrl,
   normalizeMediaMime,
   uploadPrivateMedia,
-  validateMediaFile,
+  validateMediaFileAsync,
 } from '@/services/mediaStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -42,7 +42,7 @@ export default function GalleryPage() {
   const [uploading, setUploading] = useState(false);
   const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
   const [failedTileIds, setFailedTileIds] = useState<Record<string, boolean>>({});
-  const attemptedRefreshRef = useRef<Set<string>>(new Set());
+  const attemptedRefreshRef = useRef<Map<string, number>>(new Map());
   const [previewSavedItem, setPreviewSavedItem] = useState<{
     id: string;
     url: string;
@@ -123,13 +123,15 @@ export default function GalleryPage() {
   }, [allItems]);
 
   function handleSignedUrlRefresh(key: string, storagePath?: string, alsoUpdatePreviewId?: string) {
-    if (!storagePath || attemptedRefreshRef.current.has(key)) {
+    const lastTry = attemptedRefreshRef.current.get(key) ?? 0;
+    if (!storagePath || Date.now() - lastTry < 20_000) {
       setFailedTileIds((prev) => ({ ...prev, [key]: true }));
       return;
     }
-    attemptedRefreshRef.current.add(key);
+    attemptedRefreshRef.current.set(key, Date.now());
     void getSignedMediaUrl(storagePath, true).then((fresh) => {
       if (fresh) {
+        setFailedTileIds((prev) => ({ ...prev, [key]: false }));
         setRefreshedUrls((prev) => ({ ...prev, [key]: fresh }));
         if (alsoUpdatePreviewId) {
           setPreviewSavedItem((prev) => (prev && prev.id === alsoUpdatePreviewId ? { ...prev, url: fresh } : prev));
@@ -145,7 +147,7 @@ export default function GalleryPage() {
     e.target.value = '';
     if (!file) return;
     setUploadError(null);
-    const check = validateMediaFile(file);
+    const check = await validateMediaFileAsync(file);
     if (!check.ok || !check.mimeType.startsWith('image/')) {
       setUploadError(check.ok ? 'Please choose a photo file for Memories.' : check.error);
       return;

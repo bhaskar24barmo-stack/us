@@ -95,6 +95,7 @@ export interface ActiveCallSession {
   minimized: boolean;
   startedAt: number | null;
   simulated: boolean;
+  forceP2P?: boolean;
 }
 
 export interface InAppToast {
@@ -1429,7 +1430,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const id = `call-${Date.now()}`;
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
-      const roomKey = get().coupleId || get().pairCode;
+      const roomKey = get().coupleId || get().pairCode || get().conversationId;
       set({
         activeCall: {
           id,
@@ -1442,13 +1443,30 @@ export const useAppStore = create<AppStore>((set, get) => {
         },
       });
       if (get().settings.soundEffects) playSoftChime('ring');
-      broadcastCallSignal(roomKey, {
-        type: 'call:ring',
-        callId: id,
-        kind,
-        fromRole: role,
-        fromUserId: myId,
-      });
+      const sendRing = () =>
+        broadcastCallSignal(roomKey, {
+          type: 'call:ring',
+          callId: id,
+          kind,
+          fromRole: role,
+          fromUserId: myId,
+        });
+      sendRing();
+      let ringCount = 0;
+      const ringTimer = setInterval(() => {
+        const cur = get().activeCall;
+        ringCount += 1;
+        if (!cur || cur.id !== id || cur.status !== 'ringing') {
+          clearInterval(ringTimer);
+          return;
+        }
+        if (ringCount >= 18) {
+          clearInterval(ringTimer);
+          get().endCall();
+          return;
+        }
+        sendRing();
+      }, 2500);
       void dispatchPartnerPush({
         coupleId: get().coupleId || get().conversationId,
         kind: 'incoming_call',
@@ -1480,14 +1498,21 @@ export const useAppStore = create<AppStore>((set, get) => {
       prewarmAudioPlayback();
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
-      const roomKey = get().coupleId || get().pairCode;
+      const roomKey = get().coupleId || get().pairCode || get().conversationId;
       set({ activeCall: { ...cur, status: 'active', startedAt: Date.now() } });
-      broadcastCallSignal(roomKey, {
-        type: 'call:accept',
-        callId: cur.id,
-        fromRole: role,
-        fromUserId: myId,
-      });
+      const sendAccept = () =>
+        broadcastCallSignal(roomKey, {
+          type: 'call:accept',
+          callId: cur.id,
+          fromRole: role,
+          fromUserId: myId,
+        });
+      sendAccept();
+      setTimeout(() => {
+        if (get().activeCall?.id === cur.id && get().activeCall?.status === 'active') {
+          sendAccept();
+        }
+      }, 600);
     },
 
     declineCall() {
@@ -1496,7 +1521,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
       const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
-      const roomKey = get().coupleId || get().pairCode;
+      const roomKey = get().coupleId || get().pairCode || get().conversationId;
       const convId = get().conversationId;
       broadcastCallSignal(roomKey, {
         type: 'call:decline',
@@ -1530,7 +1555,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const role = get().currentUserRole ?? 'me';
       const myId = get().profiles[role].id;
       const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
-      const roomKey = get().coupleId || get().pairCode;
+      const roomKey = get().coupleId || get().pairCode || get().conversationId;
       const convId = get().conversationId;
       broadcastCallSignal(roomKey, {
         type: 'call:end',

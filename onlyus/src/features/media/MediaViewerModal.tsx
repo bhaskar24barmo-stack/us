@@ -22,7 +22,7 @@ export default function MediaViewerModal() {
 
   const [zoom, setZoom] = useState(1);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
-  const attemptedRefreshRef = useRef<Set<string>>(new Set());
+  const attemptedRefreshRef = useRef<Map<string, number>>(new Map());
 
   const mediaMessages = useMemo(
     () => messages.filter((m) => !m.deleted_at && m.media && (m.kind === 'image' || m.kind === 'video')),
@@ -203,10 +203,12 @@ export default function MediaViewerModal() {
                 animate={{ scale: zoom }}
                 onDoubleClick={() => setZoom((z) => (z === 1 ? 1.8 : 1))}
                 onError={() => {
-                  if (current.media?.storage_path && !attemptedRefreshRef.current.has(current.id)) {
-                    attemptedRefreshRef.current.add(current.id);
+                  const lastTry = attemptedRefreshRef.current.get(current.id) ?? 0;
+                  if (current.media?.storage_path && Date.now() - lastTry > 20_000) {
+                    attemptedRefreshRef.current.set(current.id, Date.now());
                     void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
                       if (fresh) {
+                        setBrokenIds((prev) => ({ ...prev, [current.id]: false }));
                         patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
                       } else {
                         setBrokenIds((prev) => ({ ...prev, [current.id]: true }));
@@ -226,8 +228,9 @@ export default function MediaViewerModal() {
               controls
               autoPlay
               onError={() => {
-                if (current.media?.storage_path && !attemptedRefreshRef.current.has(current.id)) {
-                  attemptedRefreshRef.current.add(current.id);
+                const lastTry = attemptedRefreshRef.current.get(current.id) ?? 0;
+                if (current.media?.storage_path && Date.now() - lastTry > 20_000) {
+                  attemptedRefreshRef.current.set(current.id, Date.now());
                   void getSignedMediaUrl(current.media.storage_path, true).then((fresh) => {
                     if (fresh) patchMessageMedia(current.id, { url: fresh, isObjectUrl: false });
                   });

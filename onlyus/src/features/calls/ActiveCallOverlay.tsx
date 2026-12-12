@@ -20,7 +20,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import Ambient3DOrb from '@/components/Ambient3DOrb';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
-import { prewarmAudioPlayback } from '@/services/callSignaling';
+import { broadcastCallSignal, prewarmAudioPlayback } from '@/services/callSignaling';
 import { getLiveKitConfig, LiveKitCallAdapter } from '@/services/livekit';
 import { CallSessionController, createSupabaseSignaling } from '@/services/webrtc';
 import { useAppStore } from '@/stores/useAppStore';
@@ -58,9 +58,7 @@ export default function ActiveCallOverlay() {
   const [showCallSummary, setShowCallSummary] = useState(false);
   const [summaryDuration, setSummaryDuration] = useState(0);
 
-  const shouldConnectMedia = Boolean(
-    activeCall && (activeCall.direction === 'outgoing' || activeCall.status === 'active')
-  );
+  const shouldConnectMedia = Boolean(activeCall && activeCall.status === 'active');
 
   // Play gentle romantic chime and haptics on incoming/outgoing ring
   useEffect(() => {
@@ -261,14 +259,27 @@ export default function ActiveCallOverlay() {
         }
       );
 
+      let offerRetryTimer: ReturnType<typeof setInterval> | null = null;
       if (activeCall.direction === 'outgoing') {
         await sendOfferNow();
+        offerRetryTimer = setInterval(() => {
+          if (disposed || !pc || pc.remoteDescription || pc.connectionState === 'connected') {
+            if (offerRetryTimer) clearInterval(offerRetryTimer);
+            return;
+          }
+          void sendOfferNow();
+        }, 1800);
       } else {
         await adapter.sendReady?.();
       }
+      const prevDispose = disposeP2P;
+      disposeP2P = () => {
+        if (offerRetryTimer) clearInterval(offerRetryTimer);
+        prevDispose?.();
+      };
     }
 
-    const lkConfigured = getLiveKitConfig().configured;
+    const lkConfigured = getLiveKitConfig().configured && !activeCall.forceP2P;
 
     if (lkConfigured) {
       void lk
@@ -300,6 +311,12 @@ export default function ActiveCallOverlay() {
           const connected = res.mode === 'livekit' && res.connectionState === 'connected';
           setLkConnected(connected);
           if (!connected) {
+            broadcastCallSignal(p2pRoomKey, {
+              type: 'call:fallback-p2p',
+              callId: activeCall.id,
+              fromRole: role,
+              fromUserId: me.id,
+            });
             void startWebRtcFallback();
           }
         });
@@ -316,7 +333,7 @@ export default function ActiveCallOverlay() {
       lk.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- avoid tearing down active call media on camera flip or profile updates
-  }, [activeCall?.id, activeCall?.kind, shouldConnectMedia]);
+  }, [activeCall?.id, activeCall?.kind, activeCall?.forceP2P, shouldConnectMedia]);
 
   useEffect(() => {
     if (!activeCall || activeCall.status !== 'active' || !activeCall.startedAt) return;

@@ -21,11 +21,11 @@ import { useNavigate } from 'react-router-dom';
 import { DEFAULT_ACCENT_COLOR, DRAW_PALETTE } from '@/design-system/tokens';
 import {
   clearPendingMediaBlob,
-  detectChatMediaKind,
+  detectChatMediaKindAsync,
   registerPendingMediaBlob,
   uploadPrivateMedia,
 } from '@/services/mediaStorage';
-import { enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
+import { enqueueOutbox, removeOutboxItem } from '@/features/chat/outbox';
 import { generateMessageUuid, sendOutboxMessageToSupabase } from '@/services/chatSync';
 import { UUID_RE } from '@/services/connectionEngine';
 import { useAppStore } from '@/stores/useAppStore';
@@ -196,13 +196,13 @@ export default function CameraPage() {
     setRecording(true);
   }
 
-  function handleGalleryUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleGalleryUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const kind = detectChatMediaKind(file);
+    const kind = await detectChatMediaKindAsync(file);
     if (!kind) {
       pushNotification('photo', 'Unsupported file', 'Choose a valid photo or video.');
-      e.target.value = '';
       return;
     }
     const url = URL.createObjectURL(file);
@@ -211,7 +211,6 @@ export default function CameraPage() {
       url,
       isObjectUrl: true,
     });
-    e.target.value = '';
   }
 
   function clearPreview() {
@@ -306,7 +305,7 @@ export default function CameraPage() {
           ctx.drawImage(img, -img.width / 2, -img.height / 2);
           ctx.restore();
           ctx.filter = 'none';
-          if (drawCanvasRef.current) {
+          if (drawCanvasRef.current && drawCanvasRef.current.width > 0 && drawCanvasRef.current.height > 0) {
             ctx.drawImage(drawCanvasRef.current, 0, 0, outW, outH);
           }
           const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.88));
@@ -367,14 +366,7 @@ export default function CameraPage() {
             return;
           }
           clearPendingMediaBlob(clientId);
-          patchMessageMedia(clientId, {
-            url: res.signedUrl,
-            storage_path: res.storagePath,
-            isObjectUrl: false,
-            status: 'sent',
-            lastError: undefined,
-          });
-          await enqueueOutbox({
+          const outboxItem = {
             client_id: clientId,
             conversation_id: conversationId,
             sender_id: me.id,
@@ -393,11 +385,31 @@ export default function CameraPage() {
               },
               is_snap: true,
             },
-            status: 'pending',
+            status: 'pending' as const,
             attempts: 0,
             created_at: new Date().toISOString(),
-          });
-          await flushOutbox(sendOutboxMessageToSupabase);
+          };
+          const dbRes = await sendOutboxMessageToSupabase(outboxItem);
+          if (dbRes.ok) {
+            patchMessageMedia(clientId, {
+              url: res.signedUrl,
+              storage_path: res.storagePath,
+              isObjectUrl: false,
+              status: 'sent',
+              lastError: undefined,
+            });
+            void removeOutboxItem(clientId);
+          } else {
+            await enqueueOutbox(outboxItem);
+            patchMessageMedia(clientId, {
+              url: res.signedUrl,
+              storage_path: res.storagePath,
+              isObjectUrl: false,
+              status: 'failed',
+              lastError: dbRes.error || 'Snap sync failed',
+            });
+            pushNotification('photo', 'Snap sync delayed', dbRes.error || 'Tap Failed in chat to retry.', '/chats');
+          }
           if (saveToMemories && preview.type === 'image') {
             addMemory({
               title: memoryTitle,
