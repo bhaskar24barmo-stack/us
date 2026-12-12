@@ -1651,30 +1651,11 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                     clearPendingMediaBlob(clientId);
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
                     const storagePath = 'storagePath' in res ? res.storagePath : undefined;
-                    patchMessageMedia(clientId, {
-                      url: cloudUrl,
-                      storage_path: storagePath,
-                      isObjectUrl: !('signedUrl' in res),
-                      status: 'sent',
-                      lastError: undefined,
-                    });
-                    presenceRef.current?.broadcastMessage({
-                      ...created,
-                      media: {
-                        id: vocId,
-                        type: 'voice',
-                        url: cloudUrl,
-                        ...(storagePath ? { storage_path: storagePath } : {}),
-                        durationSec,
-                        isObjectUrl: !('signedUrl' in res),
-                      },
-                      status: 'sent',
-                    });
-                    await enqueueOutbox({
+                    const voiceOutboxItem = {
                       client_id: clientId,
                       conversation_id: activeConversationId,
                       sender_id: me.id,
-                      kind: 'voice',
+                      kind: 'voice' as const,
                       body: null,
                       reply_to_id: created.reply_to_id,
                       expires_at: null,
@@ -1688,11 +1669,43 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                         },
                         ...(created.reply_preview ? { reply_preview: created.reply_preview } : {}),
                       },
-                      status: 'pending',
+                      status: 'pending' as const,
                       attempts: 0,
                       created_at: created.created_at,
-                    });
-                    await flushOutbox(sendOutboxMessageToSupabase);
+                    };
+                    const dbRes = await sendOutboxMessageToSupabase(voiceOutboxItem);
+                    if (dbRes.ok) {
+                      patchMessageMedia(clientId, {
+                        url: cloudUrl,
+                        storage_path: storagePath,
+                        isObjectUrl: !('signedUrl' in res),
+                        status: 'sent',
+                        lastError: undefined,
+                      });
+                      presenceRef.current?.broadcastMessage({
+                        ...created,
+                        media: {
+                          id: vocId,
+                          type: 'voice',
+                          url: cloudUrl,
+                          ...(storagePath ? { storage_path: storagePath } : {}),
+                          durationSec,
+                          isObjectUrl: !('signedUrl' in res),
+                        },
+                        status: 'sent',
+                      });
+                      void removeOutboxItem(clientId);
+                    } else {
+                      await enqueueOutbox(voiceOutboxItem);
+                      patchMessageMedia(clientId, {
+                        url: cloudUrl,
+                        storage_path: storagePath,
+                        isObjectUrl: !('signedUrl' in res),
+                        status: 'failed',
+                        lastError: dbRes.error || 'Voice sync failed',
+                      });
+                      pushNotification('message', 'Voice sync delayed', dbRes.error || 'Tap Failed on the voice note to retry.', '/chats');
+                    }
                   } catch (err) {
                     console.warn('Voice note cloud sync failed:', err);
                     patchMessageMedia(clientId, {
